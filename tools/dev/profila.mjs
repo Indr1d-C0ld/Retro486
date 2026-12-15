@@ -2,6 +2,7 @@
 // Retro486 - profilo CPU dei thread di 86Box (worker) mentre gira un gioco della libreria.
 //   node tools/dev/profila.mjs [url] [attesa s] [profilo s]
 // Serve una build con i nomi delle funzioni (LINK_FLAGS=--profiling-funcs).
+//   GIOCO=parte del titolo nella libreria (predefinito il primo "Avvia")   PROFILO=id del profilo (es. dx4-100)
 import { spawn } from 'node:child_process';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 const URL0 = process.argv[2] || 'http://127.0.0.1:8486/';
@@ -27,8 +28,10 @@ try {
   await cdp('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
   await cdp('Page.navigate', { url: URL0 });
   for (let i = 0; i < 120; i++) { if (await js('!!(window.retro486 && retro486.catalog && retro486.mostra)')) break; await sleep(500); }
+  if (process.env.PROFILO) await js(`retro486.stato.profilo = ${JSON.stringify(process.env.PROFILO)}`);
   await js(`retro486.crt.enabled = false; retro486.mostra('libreria')`); await sleep(9000);
-  await js(`[...document.querySelectorAll('button')].find((b) => b.textContent.includes('Avvia'))?.click()`);
+  if (process.env.GIOCO) await js(`(() => { const a = [...document.querySelectorAll('article')].find((x) => (x.querySelector('h3')?.textContent || '').includes(${JSON.stringify(process.env.GIOCO)})); [...(a?.querySelectorAll('button') || [])].find((x) => x.textContent.trim() === 'Avvia')?.click(); })()`);
+  else await js(`[...document.querySelectorAll('button')].find((b) => b.textContent.includes('Avvia'))?.click()`);
   await sleep(ATTESA * 1000);
   console.log('velocità prima:', await js('web86box.speedPercent'), '% · worker:', workers.size);
   const sess = [...workers.keys()];

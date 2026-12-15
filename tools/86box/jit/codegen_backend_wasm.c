@@ -117,12 +117,20 @@ static pthread_mutex_t free_slots_mutex = PTHREAD_MUTEX_INITIALIZER;
 /* Compile policy, measured with Leisure Suit Larry 3 on an emulated
    Am5x86-133 (threshold, min_ins, max_callouts -> speed): 16,6,0 89%;
    16,1,0 98%; 16,1,100 99%; 16,3,100 96%; 32,1,100 99%; 8,1,100 86%.
-   PCem-WebAssembly's limit of 6 instructions does not pay here; leaving
-   blocks with interpreter call-outs uncompiled costs nothing measurable and
-   keeps every compiled block replayable by the differential oracle. */
+   PCem-WebAssembly's limit of 6 instructions does not pay here.
+
+   Blocks that leave some instructions to the interpreter's handlers are
+   compiled too, as the native backends do. Leaving them out cost nothing in
+   real mode, but 32 bit protected mode code is full of them (POPFD, IRETD,
+   INVLPG, far transfers, port I/O, REP MOVSD, a shift by CL as the first
+   instruction): one such instruction left the whole block interpreted, 19%
+   of the instructions of Faery Tale Adventure II and 27% of Windows 3.11's
+   (WJIT_PROFILE). Compiling them took FTA2 from 50% to 70% and Windows from
+   61% to 75%, Larry 3 unchanged at 100%. The oracle checks them as well.
+   1000 is no limit: a block has at most MAX_INSTRUCTION_COUNT instructions. */
 int      wjit_compile_threshold = 16;
 int      wjit_min_ins           = 1;
-int      wjit_max_callouts      = 0;
+int      wjit_max_callouts      = 1000;
 int      wjit_call_insns        = 0;
 /* Every live compiled block is a WebAssembly.Module and an instance of it in
    the browser, some tens of kB each. Past this many, further blocks are
@@ -147,13 +155,14 @@ extern uint32_t wjit_oracle_skipped;
 extern uint32_t wjit_oracle_replay_skipped;
 extern uint32_t wjit_oracle_mismatches;
 extern uint32_t wjit_oracle_unverifiable;
+extern uint32_t wjit_oracle_verified_callout;
 #    endif
 
 /* Diagnostics for the page (Module._wjit_stats() -> UTF8ToString). */
 EMSCRIPTEN_KEEPALIVE const char *
 wjit_stats(void)
 {
-    static char buf[768];
+    static char buf[1024];
     int         n;
 
     n = snprintf(buf, sizeof(buf),
@@ -165,8 +174,8 @@ wjit_stats(void)
              (double) wjit_stat_module_bytes, wjit_stat_compile_ms, wjit_compile_threshold, wjit_min_ins,
              wjit_max_callouts, wjit_max_live);
 #    ifdef WJIT_ORACLE
-    snprintf(buf + n - 1, sizeof(buf) - n, ",\"oracle_verified\":%u,\"oracle_skipped\":%u,\"oracle_replay_skipped\":%u,\"oracle_unverifiable\":%u,\"oracle_mismatches\":%u}",
-             wjit_oracle_verified, wjit_oracle_skipped, wjit_oracle_replay_skipped, wjit_oracle_unverifiable,
+    snprintf(buf + n - 1, sizeof(buf) - n, ",\"oracle_verified\":%u,\"oracle_verified_callout\":%u,\"oracle_skipped\":%u,\"oracle_replay_skipped\":%u,\"oracle_unverifiable\":%u,\"oracle_mismatches\":%u}",
+             wjit_oracle_verified, wjit_oracle_verified_callout, wjit_oracle_skipped, wjit_oracle_replay_skipped, wjit_oracle_unverifiable,
              wjit_oracle_mismatches);
 #    else
     (void) n;
@@ -328,13 +337,20 @@ codegen_backend_prologue(codeblock_t *block)
 }
 
 static void
-block_not_compiled(codeblock_t *block, int permanent)
+block_not_compiled(codeblock_t *block, int permanent, UNUSED(uint32_t reason))
 {
     if (block->data)
         codegen_wasm_mem_free(block->data);
     block->flags &= ~CODEBLOCK_WAS_RECOMPILED;
     if (permanent)
         block->flags |= CODEBLOCK_WASM_NOJIT;
+#    ifdef WJIT_PROFILE
+    block->wasm_reason   = reason;
+    block->wasm_callouts = (uint16_t) wjit_call_insns;
+    if (block->flags & CODEBLOCK_BYTE_MASK)
+        wjit_prof_event(WPROF_EV_NOJIT_AFTER);
+    wjit_prof_rejected(block);
+#    endif
 }
 
 void
@@ -359,7 +375,7 @@ codegen_backend_epilogue(codeblock_t *block)
         }
         wjit_stat_rejected++;
         wjit_stat_rej_uop++;
-        block_not_compiled(block, 1);
+        block_not_compiled(block, 1, WPROF_R_UOP);
         return;
     }
 
@@ -370,13 +386,17 @@ codegen_backend_epilogue(codeblock_t *block)
     if (wjit_call_insns > wjit_max_callouts) {
         wjit_stat_rejected++;
         wjit_stat_rej_callout++;
-        block_not_compiled(block, 1);
+#    ifdef WJIT_PROFILE
+        block_not_compiled(block, 1, wjit_prof_first_callout);
+#    else
+        block_not_compiled(block, 1, 0);
+#    endif
         return;
     }
     if (block->ins < wjit_min_ins) {
         wjit_stat_rejected++;
         wjit_stat_rej_short++;
-        block_not_compiled(block, 1);
+        block_not_compiled(block, 1, WPROF_R_SHORT);
         return;
     }
 
@@ -460,6 +480,12 @@ codegen_backend_epilogue(codeblock_t *block)
     ((uint32_t *) block->data)[0] = idx;
     ((uint32_t *) block->data)[1] = (uint32_t) wjit_call_insns;
     wjit_stat_compiled++;
+#    ifdef WJIT_PROFILE
+    block->wasm_reason   = wjit_call_insns ? wjit_prof_first_callout : 0;
+    block->wasm_callouts = (uint16_t) wjit_call_insns;
+    if (block->flags & CODEBLOCK_BYTE_MASK)
+        wjit_prof_event(WPROF_EV_RECOMPILED);
+#    endif
     if (wjit_call_insns)
         wjit_stat_compiled_callout++;
     wjit_stat_module_bytes += module_len;
@@ -468,7 +494,7 @@ codegen_backend_epilogue(codeblock_t *block)
 fail:
     /* Not runnable and not tried again: correct, just not accelerated. */
     wjit_stat_failed++;
-    block_not_compiled(block, 1);
+    block_not_compiled(block, 1, WPROF_R_FAILED);
 }
 
 /* ---- backend init --------------------------------------------------------- */

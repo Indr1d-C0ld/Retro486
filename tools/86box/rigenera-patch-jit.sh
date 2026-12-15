@@ -8,6 +8,6 @@ git -C vendor/Web86Box/86Box diff -- \
   src/codegen/codegen_allocator.c src/codegen/codegen_allocator.h src/codegen/codegen_backend.h \
   src/codegen/codegen_block.c src/codegen/codegen_ir_defs.h src/codegen/codegen_ops_helpers.c \
   src/codegen/codegen_ops_helpers.h src/codegen/codegen_ops_jit_wrappers.h src/codegen/codegen_ops_misc.c \
-  src/codegen/codegen_ops_arith.c src/codegen/codegen_ops_rep.c src/cpu/386_dynarec.c src/mem/mem.c \
+  src/codegen/codegen_ops_arith.c src/codegen/codegen_ops_rep.c src/cpu/386_dynarec.c src/io.c src/mem/mem.c \
   > tools/86box/patch/0002-wasm-jit.patch
 wc -l tools/86box/patch/0002-wasm-jit.patch

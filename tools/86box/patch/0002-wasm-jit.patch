@@ -1,8 +1,8 @@
 diff --git a/src/codegen/CMakeLists.txt b/src/codegen/CMakeLists.txt
-index 76005ed4d..2d866374c 100644
+index 76005ed4d..16cd0486e 100644
 --- a/src/codegen/CMakeLists.txt
 +++ b/src/codegen/CMakeLists.txt
-@@ -47,7 +47,16 @@ if(DYNAREC)
+@@ -47,7 +47,17 @@ if(DYNAREC)
          codegen_reg.c
      )
  
@@ -14,6 +14,7 @@ index 76005ed4d..2d866374c 100644
 +            codegen_backend_wasm_uops.c
 +            wasm-emit.c
 +            wasm-jit-oracle.c
++            wasm-jit-profile.c
 +        )
 +        target_link_options(86Box PRIVATE -sALLOW_TABLE_GROWTH=1)
 +    elseif(ARCH STREQUAL "x86_64")
@@ -21,7 +22,7 @@ index 76005ed4d..2d866374c 100644
              codegen_backend_x86-64.c
              codegen_backend_x86-64_ops.c
 diff --git a/src/codegen/codegen.c b/src/codegen/codegen.c
-index 957a75c49..366b5e452 100644
+index 957a75c49..a50c926fa 100644
 --- a/src/codegen/codegen.c
 +++ b/src/codegen/codegen.c
 @@ -530,7 +530,7 @@ codegen_fpu_guard_int_range(ir_data_t *ir, uint32_t fetchdat, uint32_t op_32, ui
@@ -33,21 +34,32 @@ index 957a75c49..366b5e452 100644
      uop_MOV_REG_PTR(ir, IREG_temp1_D, (void *) &bounds[0]);
      uop_MOV_REG_PTR(ir, IREG_temp2_D, (void *) &bounds[1]);
      jump_uop = uop_FCMP_JWITHIN_DEST(ir, IREG_ST(0), IREG_temp1_D, IREG_temp2_D);
-@@ -1094,6 +1094,9 @@ codegen_skip:
+@@ -1094,6 +1094,20 @@ codegen_skip:
          uop_MOV_PTR(ir, IREG_ea_seg, (void *) op_ea_seg);
      if (op_ssegs != last_op_ssegs)
          uop_MOV_IMM(ir, IREG_ssegs, op_ssegs);
 +#ifdef __EMSCRIPTEN__
 +    wjit_call_insns++; /* an instruction left to the interpreter: cost model input */
++#    ifdef WJIT_PROFILE
++    {
++        uint32_t tid = (op_table == x86_dynarec_opcodes) ? 0 : (op_table == x86_dynarec_opcodes_0f) ? 1 : is_fpu ? 2 :
++                       ((op_table == x86_dynarec_opcodes_REPE) || (op_table == x86_dynarec_opcodes_REPNE)) ? 3 : 4;
++        uint32_t code = is_fpu ? ((x87_op & 0x7ff) & (((x87_op & 0xff) >= 0xc0) ? 0x7ff : 0x738)) : ((opcode & 0xff) | (op_32 & 0x300));
++
++        if (!lock_illegal && recomp_op_table && recomp_op_table[(opcode | op_32) & recomp_opcode_mask])
++            code |= 0x800; /* the recompiler has a handler, which declined */
++        WJIT_PROF_CALLOUT(WPROF_R_CALLOUT | (tid << 12) | code);
++    }
++#    endif
 +#endif
      uop_CALL_INSTRUCTION_FUNC(ir, op, fetchdat);
      /*An interpreted x87 or 0F instruction can undo what the block took as
        done (FNINIT, FRSTOR, FXRSTOR and FEMMS empty the tags and leave MMX
 diff --git a/src/codegen/codegen.h b/src/codegen/codegen.h
-index b29b8c35b..a228ae458 100644
+index b29b8c35b..b23f538b6 100644
 --- a/src/codegen/codegen.h
 +++ b/src/codegen/codegen.h
-@@ -67,6 +67,12 @@ typedef struct codeblock_t {
+@@ -67,6 +67,16 @@ typedef struct codeblock_t {
      /*Run since eviction's sweep last passed it: the sweep passes it over
        once (codegen_delete_random_block).*/
      uint8_t used;
@@ -56,11 +68,15 @@ index b29b8c35b..a228ae458 100644
 +      dearer than a native block emit, so a block is interpreted until it has
 +      proven hot (386_dynarec.c, wjit_compile_threshold).*/
 +    uint32_t wasm_hits;
++#    ifdef WJIT_PROFILE
++    uint32_t wasm_reason;   /* why it is not compiled (WPROF_R_*) */
++    uint16_t wasm_callouts; /* instructions it leaves to the interpreter */
++#    endif
 +#endif
  } codeblock_t;
  
  extern codeblock_t *codeblock;
-@@ -93,6 +99,12 @@ extern uint8_t *block_write_data;
+@@ -93,6 +103,12 @@ extern uint8_t *block_write_data;
  /*Code block is not inlining immediate parameters, parameters must be fetched from memory*/
  #define CODEBLOCK_NO_IMMEDIATES 0x80
  
@@ -137,29 +153,87 @@ index 655ae971b..e2210bfee 100644
  #    error New dynamic recompiler not implemented on your platform
  #endif
 diff --git a/src/codegen/codegen_block.c b/src/codegen/codegen_block.c
-index 83e445e0b..47b3e8906 100644
+index 83e445e0b..74dd9d13a 100644
 --- a/src/codegen/codegen_block.c
 +++ b/src/codegen/codegen_block.c
-@@ -871,6 +871,9 @@ codegen_block_init(uint32_t phys_addr)
+@@ -526,6 +526,9 @@ codegen_reset(void)
+ {
+     int c;
+ 
++#ifdef __EMSCRIPTEN__
++    WJIT_PROF_EVENT(WPROF_EV_RESET);
++#endif
+     for (c = 1; c < BLOCK_SIZE; c++) {
+         codeblock_t *block = &codeblock[c];
+ 
+@@ -665,6 +668,9 @@ invalidate_block(codeblock_t *block)
+ {
+     uint32_t old_pc = block->pc;
+ 
++#ifdef __EMSCRIPTEN__
++    WJIT_PROF_EVENT(WPROF_EV_INVALIDATE);
++#endif
+ #ifndef RELEASE_BUILD
+     if (block->flags & CODEBLOCK_IN_DIRTY_LIST)
+         fatal("invalidate_block: already in dirty list\n");
+@@ -717,6 +723,9 @@ delete_block(codeblock_t *block)
+     if (block == &codeblock[codeblock_hash[HASH(block->phys)]])
+         codeblock_hash[HASH(block->phys)] = BLOCK_INVALID;
+ 
++#ifdef __EMSCRIPTEN__
++    WJIT_PROF_EVENT(WPROF_EV_DELETE);
++#endif
+ #ifndef RELEASE_BUILD
+     if (!block->valid)
+         fatal("Deleting deleted block\n");
+@@ -778,6 +787,9 @@ codegen_delete_random_block(int required_mem_block)
+             }
+             if (block->valid && (!required_mem_block || block->head_mem_block)) {
+                 evict_probe = (block_nr + 1) & BLOCK_MASK;
++#ifdef __EMSCRIPTEN__
++                WJIT_PROF_EVENT(WPROF_EV_EVICT);
++#endif
+                 delete_block(block);
+                 return;
+             }
+@@ -871,6 +883,14 @@ codegen_block_init(uint32_t phys_addr)
      block->page_mask = block->page_mask2 = 0;
      block->flags                         = CODEBLOCK_STATIC_TOP;
      block->status                        = cpu_cur_status;
 +#ifdef __EMSCRIPTEN__
 +    block->wasm_hits = 0; /* must prove hot before a wasm module is compiled for it */
++#    ifdef WJIT_PROFILE
++    block->wasm_reason   = 0;
++    block->wasm_callouts = 0;
++#    endif
++    WJIT_PROF_EVENT(WPROF_EV_BLOCK_INIT);
 +#endif
  #ifdef CODEGEN_BACKEND_HAS_BLOCK_LINK
      codegen_link_block_changed(block);
  #endif
-@@ -957,6 +960,9 @@ codegen_block_start_recompile(codeblock_t *block)
+@@ -957,6 +977,12 @@ codegen_block_start_recompile(codeblock_t *block)
  
      block->TOP = cpu_state.TOP & 7;
      block->flags |= CODEBLOCK_WAS_RECOMPILED;
 +#ifdef __EMSCRIPTEN__
 +    wjit_call_insns = 0;
++#    ifdef WJIT_PROFILE
++    wjit_prof_first_callout = 0;
++#    endif
 +#endif
  
      codegen_flat_ds = !(cpu_cur_status & CPU_STATUS_NOTFLATDS);
      codegen_flat_ss = !(cpu_cur_status & CPU_STATUS_NOTFLATSS);
+@@ -1225,6 +1251,9 @@ codegen_block_restore_version(codeblock_t *block)
+         }
+ 
+         /*Match: it becomes the block's current code, as a compile would*/
++#ifdef __EMSCRIPTEN__
++        WJIT_PROF_EVENT(WPROF_EV_VERSION_BACK);
++#endif
+         *link                       = v->next;
+         v->next                     = 0;
+         v->state                    = BLOCK_VERSION_CURRENT;
 diff --git a/src/codegen/codegen_ir_defs.h b/src/codegen/codegen_ir_defs.h
 index 666cd16bc..4df613d1a 100644
 --- a/src/codegen/codegen_ir_defs.h
@@ -239,10 +313,20 @@ index 7a7583e7f..bfb0e5d12 100644
            written back but left loaded, and flags is reloaded after it.*/
          uop_CALL_FUNC_ORDERED(ir, jit_flags_rebuild_c);
 diff --git a/src/cpu/386_dynarec.c b/src/cpu/386_dynarec.c
-index 5b8448fbc..ee2ec9887 100644
+index 5b8448fbc..031ac2aba 100644
 --- a/src/cpu/386_dynarec.c
 +++ b/src/cpu/386_dynarec.c
-@@ -568,6 +568,43 @@ block_ended:
+@@ -507,6 +507,9 @@ exec386_dynarec_int(void)
+             cpu_state.eflags &= ~(RF_FLAG);
+ #    endif
+             x86_opcodes[(opcode | cpu_state.op32) & 0x3ff](fetchdat);
++#    ifdef __EMSCRIPTEN__
++            WJIT_PROF_INS();
++#    endif
+         }
+ 
+         if (cpu_flush_pending == 1)
+@@ -568,6 +571,43 @@ block_ended:
      cpu_end_block_after_ins = 0;
  }
  
@@ -286,7 +370,61 @@ index 5b8448fbc..ee2ec9887 100644
  #if defined(__linux__) && !defined(__clang__)
  static inline void __attribute__((optimize("O2")))
  #else
-@@ -707,6 +744,13 @@ exec386_dynarec_dyn(void)
+@@ -586,12 +626,23 @@ exec386_dynarec_dyn(void)
+ 
+     link_from = NULL;
+ #    endif
++#    ifdef WJIT_PROFILE
++    int      wprof_path  = WPROF_OTHER;
++    int      wprof_mode  = !(cr0 & 1) ? 0 : (cpu_state.eflags & VM_FLAG) ? 1 : (use32 ? 3 : 2);
++    uint64_t wprof_i0    = wjit_prof_ins;
++    uint32_t wprof_jit_n = 0;
++    uint32_t wprof_jit_c = 0;
++    uint32_t wprof_jit_r = 0;
++#    endif
+ 
+     /* Code in device memory (a BIOS copying a routine into video memory) is
+        fetched through the device's read handlers, and nothing tracks writes
+        there, so it is interpreted every time rather than kept in a block. */
+     if (!cpu_state.abrt && (_mem_exec[phys_addr >> MEM_GRANULARITY_BITS] == NULL)) {
+         exec386_dynarec_int();
++#    ifdef WJIT_PROFILE
++        wjit_prof_account(WPROF_DEVICE, wprof_mode, wprof_i0, NULL, 0, 0, 0);
++#    endif
+         return;
+     }
+     cpu_fetch_device = 0;
+@@ -644,6 +695,9 @@ exec386_dynarec_dyn(void)
+         }
+ 
+         if (valid_block && (block->page_mask & *block->dirty_mask)) {
++#    ifdef __EMSCRIPTEN__
++            WJIT_PROF_EVENT(WPROF_EV_DIRTY_HIT);
++#    endif
+             codegen_check_flush(page, page->dirty_mask, phys_addr);
+ #        ifdef CODEGEN_BACKEND_HAS_BLOCK_LINK
+             /* Covers the flag write just below. */
+@@ -669,6 +723,9 @@ exec386_dynarec_dyn(void)
+             if ((block->phys_2 ^ phys_addr_2) & ~0xfff)
+                 valid_block = 0;
+             else if (block->page_mask2 & *block->dirty_mask2) {
++#    ifdef __EMSCRIPTEN__
++                WJIT_PROF_EVENT(WPROF_EV_DIRTY_HIT);
++#    endif
+                 codegen_check_flush(page_2, page_2->dirty_mask, phys_addr_2);
+ #        ifdef CODEGEN_BACKEND_HAS_BLOCK_LINK
+                 /* Covers the flag write just below. */
+@@ -695,6 +752,9 @@ exec386_dynarec_dyn(void)
+         {
+             /* FPU top-of-stack does not match the value this block was compiled
+                with, re-compile using dynamic top-of-stack*/
++#    ifdef __EMSCRIPTEN__
++            WJIT_PROF_EVENT(WPROF_EV_TOP_RECOMP);
++#    endif
+             block->flags &= ~(CODEBLOCK_STATIC_TOP | CODEBLOCK_WAS_RECOMPILED);
+ #        ifdef CODEGEN_BACKEND_HAS_BLOCK_LINK
+             codegen_link_block_changed(block);
+@@ -707,6 +767,13 @@ exec386_dynarec_dyn(void)
              codegen_block_restore_version(block);
      }
  
@@ -300,7 +438,7 @@ index 5b8448fbc..ee2ec9887 100644
      if (valid_block && (block->flags & CODEBLOCK_WAS_RECOMPILED))
      {
  #    ifdef CODEGEN_BACKEND_HAS_BLOCK_LINK
-@@ -715,6 +759,12 @@ exec386_dynarec_dyn(void)
+@@ -715,6 +782,18 @@ exec386_dynarec_dyn(void)
          /* from may predate the reset that turned linking off. */
          if ((from != NULL) && codegen_block_link)
              codegen_link_patch(from, block, phys_addr);
@@ -310,10 +448,16 @@ index 5b8448fbc..ee2ec9887 100644
 +        void (*code)(void) = (void (*)(void)) (uintptr_t) codegen_wasm_block_fn(block->data);
 +
 +        wjit_stat_runs++;
++#        ifdef WJIT_PROFILE
++        wprof_path  = WPROF_JIT;
++        wprof_jit_c = codegen_wasm_block_callouts(block->data);
++        wprof_jit_n = (uint32_t) block->ins + wprof_jit_c;
++        wprof_jit_r = block->wasm_reason;
++#        endif
  #    else
          void (*code)(void) = (void *) &block->data[BLOCK_START];
  #    endif
-@@ -727,6 +777,8 @@ exec386_dynarec_dyn(void)
+@@ -727,10 +806,20 @@ exec386_dynarec_dyn(void)
              link_from = code();
          else
              code();
@@ -322,7 +466,19 @@ index 5b8448fbc..ee2ec9887 100644
  #    else
          code();
  #    endif
-@@ -738,6 +790,14 @@ exec386_dynarec_dyn(void)
+         inrecomp = 0;
++#    ifdef __EMSCRIPTEN__
++        /* MOV SS and POP SS are left to the interpreter's handlers, which
++           set this to hold interrupts off for one more instruction; the
++           block was recorded to end after that one. Between blocks it is 0
++           (the interpreter's loops end with it so), and a value left over
++           cut the next recorded block short. */
++        cpu_end_block_after_ins = 0;
++#    endif
+ 
+ #    ifdef CODEGEN_BACKEND_HAS_BLOCK_LINK
+         if (x86_was_reset)
+@@ -738,7 +827,21 @@ exec386_dynarec_dyn(void)
  #    endif
          if (x86_was_reset)
              codegen_reset();
@@ -332,11 +488,128 @@ index 5b8448fbc..ee2ec9887 100644
 +           worth compiling at all, or too many modules alive already:
 +           interpreted, with no recording. */
 +        wjit_stat_cold_runs++;
++#        ifdef WJIT_PROFILE
++        wprof_path = (block->flags & CODEBLOCK_WASM_NOJIT) ? WPROF_NOJIT : (block->wasm_hits < (uint32_t) wjit_compile_threshold) ? WPROF_WARM : WPROF_FULL;
++#        endif
 +        exec386_dynarec_int();
 +#    endif
      } else if (valid_block && !cpu_state.abrt) {
++#    ifdef WJIT_PROFILE
++        wprof_path = WPROF_RECOMP;
++#    endif
          start_pc                 = cs + cpu_state.pc;
          const int max_block_size = (block->flags & CODEBLOCK_BYTE_MASK) ? ((128 - 25) - (start_pc & 0x3f)) : 1000;
+ 
+@@ -785,6 +888,9 @@ exec386_dynarec_dyn(void)
+                 codegen_block_version_check_ins(cs + cpu_state.oldpc);
+ 
+                 x86_opcodes[(opcode | cpu_state.op32) & 0x3ff](fetchdat);
++#    ifdef __EMSCRIPTEN__
++                WJIT_PROF_INS();
++#    endif
+ 
+                 if (x86_was_reset)
+                     break;
+@@ -865,6 +971,9 @@ exec386_dynarec_dyn(void)
+ #    endif
+     } else if (!cpu_state.abrt) {
+         /* Mark block but do not recompile */
++#    ifdef WJIT_PROFILE
++        wprof_path = WPROF_MARK;
++#    endif
+         start_pc                 = cs + cpu_state.pc;
+         const int max_block_size = (block->flags & CODEBLOCK_BYTE_MASK) ? ((128 - 25) - (start_pc & 0x3f)) : 1000;
+ 
+@@ -908,6 +1017,9 @@ exec386_dynarec_dyn(void)
+                 cpu_state.pc++;
+ 
+                 x86_opcodes[(opcode | cpu_state.op32) & 0x3ff](fetchdat);
++#    ifdef __EMSCRIPTEN__
++                WJIT_PROF_INS();
++#    endif
+ 
+                 if (x86_was_reset)
+                     break;
+@@ -979,6 +1091,9 @@ exec386_dynarec_dyn(void)
+     } else
+         cpu_state.oldpc = cpu_state.pc;
+ 
++#    ifdef WJIT_PROFILE
++    wjit_prof_account(wprof_path, wprof_mode, wprof_i0, block, wprof_jit_n, wprof_jit_c, wprof_jit_r);
++#    endif
+ }
+ 
+ void
+diff --git a/src/io.c b/src/io.c
+index 511a779ce..cb3db911b 100644
+--- a/src/io.c
++++ b/src/io.c
+@@ -331,9 +331,25 @@ io_debug_check_addr(uint16_t port)
+ }
+ #endif
+ 
++#if defined(__EMSCRIPTEN__) && defined(WJIT_ORACLE)
++/* Differential oracle of the WebAssembly recompiler backend
++   (codegen/wasm-jit-oracle.c): port I/O cannot be replayed, it taints the
++   run being checked. */
++extern int  wjit_oracle_phase;
++extern void wjit_oracle_note_io(void);
++#    define WJIT_ORACLE_IO()                 \
++        do {                                 \
++            if (wjit_oracle_phase)           \
++                wjit_oracle_note_io();       \
++        } while (0)
++#else
++#    define WJIT_ORACLE_IO()
++#endif
++
+ uint8_t
+ inb(uint16_t port)
+ {
++    WJIT_ORACLE_IO();
+     uint8_t ret = 0xff;
+     io_t   *p;
+     io_t   *q;
+@@ -404,6 +420,7 @@ inb(uint16_t port)
+ void
+ outb(uint16_t port, uint8_t val)
+ {
++    WJIT_ORACLE_IO();
+     io_t   *p;
+     io_t   *q;
+     uint8_t found  = 0;
+@@ -462,6 +479,7 @@ outb(uint16_t port, uint8_t val)
+ uint16_t
+ inw(uint16_t port)
+ {
++    WJIT_ORACLE_IO();
+     io_t    *p;
+     io_t    *q;
+     uint16_t ret    = 0xffff;
+@@ -545,6 +563,7 @@ inw(uint16_t port)
+ void
+ outw(uint16_t port, uint16_t val)
+ {
++    WJIT_ORACLE_IO();
+     io_t   *p;
+     io_t   *q;
+     uint8_t found  = 0;
+@@ -618,6 +637,7 @@ outw(uint16_t port, uint16_t val)
+ uint32_t
+ inl(uint16_t port)
+ {
++    WJIT_ORACLE_IO();
+     io_t    *p;
+     io_t    *q;
+     uint32_t ret = 0xffffffff;
+@@ -733,6 +753,7 @@ inl(uint16_t port)
+ void
+ outl(uint16_t port, uint32_t val)
+ {
++    WJIT_ORACLE_IO();
+     io_t   *p;
+     io_t   *q;
+     uint8_t found  = 0;
 diff --git a/src/mem/mem.c b/src/mem/mem.c
 index db05214ad..22682b7ad 100644
 --- a/src/mem/mem.c

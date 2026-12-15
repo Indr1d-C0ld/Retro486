@@ -4,6 +4,8 @@
 // (all'avvio Windows suona un file .WAV: se il livello sale, il driver Sound Blaster funziona).
 //   node tools/dev/prova-windows.mjs [url] [secondi]
 //   VARIANTI='[{"nome":"s3","profilo":"dx2-66"},{"nome":"interprete","hw":{"jit":false}}]'  FOTO=cartella  LOG=1
+//   PROFILO=secondi   con la build -DWJIT_PROFILE: azzera il profilo del ricompilatore a quei secondi dall'avvio di Windows e lo stampa alla fine
+//   JITPARAM=soglia,min_istruzioni,max_chiamate   parametri del ricompilatore (anche per variante: "jitparam")
 //   in una variante: "profilo" (predefinito win31), "hw" (modifiche al profilo win31), "comando" (al posto di WIN), "tasti" (codici di scansione premuti dopo "dopo" secondi, es. [57] = spazio)
 import { spawn } from 'node:child_process';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
@@ -57,17 +59,24 @@ for (const [n, v] of VARIANTI.entries()) {
       const b = new Float32Array(2048); let m = 0;
       for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 50)); window.__an.getFloatTimeDomainData(b); let q = 0; for (const x of b) q += x * x; m = Math.max(m, Math.sqrt(q / b.length)); }
       return Math.round(m * 10000) / 10000; })()`);
+    const jp = v.jitparam || process.env.JITPARAM || '';
+    if (jp) await js(`(() => { const m = web86box.module; if (m && m._wjit_set_params) m._wjit_set_params(${jp}); })()`);
+    const PROFILO = Number(process.env.PROFILO || 0); let azzerato = false;
     const inizio = Date.now(); let massimo = 0, quando = 0, k = 0, battuto = false; const vel = [], serie = [];
     while ((Date.now() - inizio) / 1000 < ATTESA) {
       const r = await rms(); const t = Math.round((Date.now() - inizio) / 1000);
       serie.push(`${t}:${r}`); if (t >= 20 && r > massimo) { massimo = r; quando = t; } // i primi secondi sono il bip del BIOS
       vel.push(await js('web86box.speedPercent'));
       if (++k % 5 === 0) await foto(`${String(t).padStart(3, '0')}s`);
+      if (PROFILO && !azzerato && t >= PROFILO) { azzerato = true; await js('(() => { const m = web86box.module; if (m && m._wjit_profile_reset) m._wjit_profile_reset(); })()'); }
       if (v.tasti && !battuto && t >= (v.dopo || 60)) { battuto = true; for (const c of v.tasti) { await js(`web86box.key(true, ${c})`); await sleep(120); await js(`web86box.key(false, ${c})`); await sleep(400); } }
     }
     await foto('fine');
     const ult = vel.slice(-10); const media = Math.round(ult.reduce((a, b) => a + b, 0) / ult.length);
     if (LOG || process.env.SERIE) console.error('  audio (secondi:livello) ' + serie.join(' '));
+    const jit = await js('(() => { const m = web86box.module; return m && m._wjit_stats ? m.UTF8ToString(m._wjit_stats()) : ""; })()');
+    if (PROFILO) { const pr = await js('(() => { const m = web86box.module; return m && m._wjit_profile ? m.UTF8ToString(m._wjit_profile()) : ""; })()'); console.log(`${v.nome} profilo ${pr || '(build senza -DWJIT_PROFILE)'}`); }
+    if (jit) console.log(`${v.nome} jit ${jit}`);
     console.log(`${v.nome.padEnd(14)} audio massimo dopo 20 s ${massimo} (a ${quando} s)  velocità finale ${media}%  ${await js(`document.querySelector('.statusbar, .status-bar')?.textContent?.trim().slice(-60) || ''`)}`);
   } finally { ws?.close(); chrome.kill('SIGKILL'); fs.rmSync(prof, { recursive: true, force: true }); }
 }

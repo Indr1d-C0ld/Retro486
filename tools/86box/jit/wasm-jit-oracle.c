@@ -11,8 +11,8 @@
  *      every RAM write goes through mem_write_ram*_page(), which records
  *      the bytes it is about to change;
  *   2. run the compiled block. An access to anything but RAM (a device, a
- *      ROM) taints the run: it cannot be replayed, the result stands and
- *      the run is counted as skipped;
+ *      ROM, an I/O port) taints the run: it cannot be replayed, the result
+ *      stands and the run is counted as skipped;
  *   3. otherwise put RAM and the state back and run the same instructions
  *      one at a time with the interpreter, comparing after each: the
  *      architectural state and the final contents of every byte either
@@ -21,6 +21,14 @@
  *      instructions are then run once more by the interpreter and that
  *      result is kept, so the guest carries on correctly and further
  *      divergences can be collected.
+ *
+ * Blocks that call the interpreter's handlers for some of their instructions
+ * (far transfers, IRET, POPF, descriptor tables, I/O...) are checked the same
+ * way: the handlers called by compiled code are the interpreter's own source
+ * built for the recompiler (x86_dynarec_opcodes: only the prefetch timing
+ * differs), port I/O taints the run (io.c), and the system registers they
+ * change outside cpu_state (CR2-CR4, DR0-7, GDTR, IDTR, LDTR, TR) are part
+ * of the snapshot and of the comparison.
  *
  * Licensed under GPLv2 or later, as 86Box itself.
  */
@@ -52,7 +60,8 @@ uint32_t wjit_oracle_verified;
 uint32_t wjit_oracle_skipped;        /* compiled run touched a device */
 uint32_t wjit_oracle_replay_skipped; /* only the replay touched a device */
 uint32_t wjit_oracle_mismatches;
-uint32_t wjit_oracle_unverifiable;   /* runs of blocks that call interpreter handlers */
+uint32_t wjit_oracle_unverifiable;   /* not checked (no longer happens: kept for the statistics) */
+uint32_t wjit_oracle_verified_callout; /* of the verified: blocks that call interpreter handlers */
 
 static int taint;
 
@@ -192,6 +201,9 @@ typedef struct oracle_state_t {
     int         oldcpl_;
     int         trap_;
     int         block_end_;
+    uint32_t    cr2_, cr3_, cr4_;
+    uint32_t    dr_[8];
+    x86seg      gdt_, ldt_, idt_, tr_;
 } oracle_state_t;
 
 static void
@@ -208,6 +220,14 @@ state_save(oracle_state_t *s)
     s->oldcpl_              = oldcpl;
     s->trap_                = trap;
     s->block_end_           = cpu_block_end;
+    s->cr2_                 = cr2;
+    s->cr3_                 = cr3;
+    s->cr4_                 = cr4;
+    memcpy(s->dr_, dr, sizeof(s->dr_));
+    s->gdt_                 = gdt;
+    s->ldt_                 = ldt;
+    s->idt_                 = idt;
+    s->tr_                  = tr;
 }
 
 static void
@@ -224,6 +244,22 @@ state_restore(const oracle_state_t *s)
     oldcpl                  = s->oldcpl_;
     trap                    = s->trap_;
     cpu_block_end           = s->block_end_;
+    cr2                     = s->cr2_;
+    cr3                     = s->cr3_;
+    cr4                     = s->cr4_;
+    memcpy(dr, s->dr_, sizeof(s->dr_));
+    gdt                     = s->gdt_;
+    ldt                     = s->ldt_;
+    idt                     = s->idt_;
+    tr                      = s->tr_;
+}
+
+/* A descriptor table register, as the instructions that load it leave it */
+static int
+dtr_equal(const x86seg *a, const x86seg *b)
+{
+    return (a->base == b->base) && (a->limit == b->limit) && (a->seg == b->seg) && (a->access == b->access) &&
+           (a->ar_high == b->ar_high);
 }
 
 /* The recompiler's contract, not the whole struct. Left out on purpose:
@@ -301,6 +337,11 @@ state_diff(const cpu_state_t *a, const cpu_state_t *b, int log)
         const uint8_t *pb = (const uint8_t *) b + cmp_fields[i].off;
 
         if (memcmp(pa, pb, cmp_fields[i].len)) {
+            /* Both stopped by the same exception: pc is wherever the
+               faulting instruction had decoded to, and x86_doabrt() puts it
+               back from oldpc, which is compared (states_match). */
+            if ((cmp_fields[i].off == offsetof(cpu_state_t, pc)) && a->abrt && (a->abrt == b->abrt))
+                continue;
             /* The FPU instruction and operand pointers and opcode (FSTENV,
                FSAVE) are only kept by compiled code when the VM asks for
                it: upstream behaviour, cpu_dyn_accurate_fpu_env. */
@@ -346,9 +387,21 @@ globals_equal(const oracle_state_t *s, int log)
     G(use32, s->use32_)
     G(stack32, s->stack32_)
     G(cpu_cur_status, s->cpu_cur_status_)
-    G(cpu_end_block_after_ins, s->end_block_after_ins_)
+    /* cpu_end_block_after_ins is not compared: between blocks it is 0, the
+       interpreter's loops end with it so and so does the compiled path
+       (386_dynarec.c); mid-block it only says where the recording ended. */
     G(new_ne, s->new_ne_)
     G(cpu_flush_pending, s->flush_pending_)
+    G(cr2, s->cr2_)
+    G(cr3, s->cr3_)
+    G(cr4, s->cr4_)
+    for (int c = 0; c < 8; c++) {
+        G(dr[c], s->dr_[c])
+    }
+    G(dtr_equal(&gdt, &s->gdt_), 1)
+    G(dtr_equal(&ldt, &s->ldt_), 1)
+    G(dtr_equal(&idt, &s->idt_), 1)
+    G(dtr_equal(&tr, &s->tr_), 1)
 #    undef G
     return ok;
 }
@@ -392,6 +445,7 @@ oracle_report(const codeblock_t *block, const oracle_state_t *s0, const oracle_s
     {
         uint8_t abrt = cpu_state.abrt;
 
+        cpu_state.abrt = 0; /* a pending exception makes every read 0xff */
         for (int k = 0; k < 40; k++)
             o += sprintf(buf + o, "%02x ", readmembl(base + k));
         cpu_state.abrt = abrt;
@@ -413,17 +467,7 @@ wjit_oracle_exec(codeblock_t *block, void (*code)(void))
     int                   steps;
     int                   max_steps;
 
-    /* A block that calls instruction handlers can do port I/O or change
-       system state kept outside cpu_state, and the handlers compiled code
-       calls (x86_dynarec_opcodes) are not the ones the interpreter loop
-       uses: such a run is not replayed. */
-    if (codegen_wasm_block_callouts(block->data)) {
-        inrecomp = 1;
-        code();
-        inrecomp = 0;
-        wjit_oracle_unverifiable++;
-        return;
-    }
+    int callouts = codegen_wasm_block_callouts(block->data) != 0;
 
     state_save(&s0);
 
@@ -438,6 +482,7 @@ wjit_oracle_exec(codeblock_t *block, void (*code)(void))
     code();
     inrecomp          = 0;
     wjit_oracle_phase = 0;
+    cpu_end_block_after_ins = 0; /* as 386_dynarec.c does after the block */
 
     if (taint) {
         /* device traffic: not replayable, the compiled result stands */
@@ -462,13 +507,14 @@ wjit_oracle_exec(codeblock_t *block, void (*code)(void))
         wjit_oracle_nofill = 0;
         state_restore(&sjit);
         wjit_oracle_verified++;
+        wjit_oracle_verified_callout += callouts;
         return;
     }
 
     /* A compiled block can run more instructions than block->ins (small
        loops are unrolled), so the interpreter is stepped until it
        reproduces the compiled block's state, not a fixed number of times. */
-    max_steps = (block->ins ? block->ins : 1) * 64 + 64;
+    max_steps = (block->ins + (int) codegen_wasm_block_callouts(block->data) + 1) * 64 + 64;
     for (steps = 1; steps <= max_steps; steps++) {
         wjit_oracle_interp_step();
 
@@ -495,6 +541,7 @@ wjit_oracle_exec(codeblock_t *block, void (*code)(void))
             cpu_state._cycles  = cyc;
             flushmmucache_nopc();
             wjit_oracle_verified++;
+            wjit_oracle_verified_callout += callouts;
             return;
         }
 
@@ -508,7 +555,10 @@ wjit_oracle_exec(codeblock_t *block, void (*code)(void))
     wmap_clear(&wmap[1]);
     state_restore(&s0);
     flushmmucache_nopc();
-    for (steps = 0; steps < (block->ins ? block->ins : 1); steps++) {
+    /* block->ins counts the compiled instructions only; the call-outs are
+       instructions of the block too */
+    max_steps = block->ins + (int) codegen_wasm_block_callouts(block->data);
+    for (steps = 0; steps < (max_steps ? max_steps : 1); steps++) {
         wjit_oracle_interp_step();
         if (cpu_state.abrt)
             break;

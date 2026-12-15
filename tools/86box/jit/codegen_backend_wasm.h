@@ -127,4 +127,60 @@ extern uint32_t wjit_stat_cold_runs;
 extern uint32_t wjit_stat_freed;
 extern uint64_t wjit_stat_runs;
 
+/* ---- profile (build with -DWJIT_PROFILE; wasm-jit-profile.c) ---------------
+   Where the guest's instructions run (compiled, interpreted because the block
+   is not compiled and why, recorded) per CPU mode, and the block cache's
+   churn: invalidations, recompiles, evictions. Module._wjit_profile() gives
+   it as JSON, Module._wjit_profile_reset() starts a new window. */
+#define WPROF_JIT     0 /* compiled code (instructions estimated per run) */
+#define WPROF_NOJIT   1 /* interpreted: block never to be compiled */
+#define WPROF_WARM    2 /* interpreted: block not hot yet */
+#define WPROF_FULL    3 /* interpreted: too many modules alive */
+#define WPROF_RECOMP  4 /* interpreted while recording a compile */
+#define WPROF_MARK    5 /* interpreted while marking a new block */
+#define WPROF_DEVICE  6 /* interpreted: code in device memory */
+#define WPROF_OTHER   7 /* fault pending at entry */
+#define WPROF_PATHS   8
+
+#define WPROF_EV_BLOCK_INIT   0
+#define WPROF_EV_INVALIDATE   1
+#define WPROF_EV_DELETE       2
+#define WPROF_EV_EVICT        3
+#define WPROF_EV_RESET        4
+#define WPROF_EV_DIRTY_HIT    5 /* a block found written to when about to run */
+#define WPROF_EV_TOP_RECOMP   6
+#define WPROF_EV_VERSION_BACK 7 /* a kept version put back */
+#define WPROF_EV_RECOMPILED   8 /* a compile of a block that was invalidated before */
+#define WPROF_EV_NOJIT_AFTER  9 /* ... that ended up not compiled */
+#define WPROF_EVENTS          10
+
+/* A block's reason for not being compiled (codeblock_t.wasm_reason). */
+#define WPROF_R_SHORT  1
+#define WPROF_R_UOP    2
+#define WPROF_R_FAILED 3
+/* An interpreter call-out: 0x10000 | table << 12 | has_handler << 11 | op.
+   op is opcode | (op_32 & 0x300), or for x87 the escape's low bits << 8 | ModR/M
+   (reg field only for a memory operand). Tables: 0 one-byte, 1 0F, 2 x87,
+   3 REP, 4 3DNow!. */
+#define WPROF_R_CALLOUT 0x10000
+
+#ifdef WJIT_PROFILE
+extern uint64_t wjit_prof_ins;
+extern uint32_t wjit_prof_first_callout;
+void wjit_prof_callout(uint32_t code);
+void wjit_prof_event(int ev);
+/* jit_ins, jit_callouts, jit_reason: for a compiled run, the block's instructions, how many of them
+   are call-outs, and its first call-out (taken before it runs: it can be deleted while it runs) */
+void wjit_prof_account(int path, int mode, uint64_t ins_before, struct codeblock_t *block, uint32_t jit_ins,
+                       uint32_t jit_callouts, uint32_t jit_reason);
+void wjit_prof_rejected(struct codeblock_t *block);
+#    define WJIT_PROF_INS()        (wjit_prof_ins++)
+#    define WJIT_PROF_EVENT(ev)    wjit_prof_event(ev)
+#    define WJIT_PROF_CALLOUT(c)   wjit_prof_callout(c)
+#else
+#    define WJIT_PROF_INS()        do { } while (0)
+#    define WJIT_PROF_EVENT(ev)    do { } while (0)
+#    define WJIT_PROF_CALLOUT(c)   do { } while (0)
+#endif
+
 #endif /* _CODEGEN_BACKEND_WASM_H_ */

@@ -105,7 +105,7 @@ Profili predefiniti:
 | Gaming Rig 1994 | i486DX2-66, 16 MB, S3 Trio64, SB16, General MIDI | tempo reale (JIT) |
 | Top di gamma 1995 | iDX4-100, 32 MB, S3 Trio64, SB16, General MIDI | tempo reale (JIT) |
 | PC economico 1991 | i486SX-25, 4 MB, ET4000, SB Pro 2 | tempo reale (interprete) |
-| Postazione Windows 3.11 | i486DX2-66, 16 MB, Tseng ET4000/W32, SB16, General MIDI | circa metà velocità con Windows (JIT), vedi sotto |
+| Postazione Windows 3.11 | i486DX2-66, 16 MB, Tseng ET4000/W32, SB16, General MIDI | 69-80% con Windows (JIT), vedi sotto |
 
 ## Joystick e pad
 
@@ -189,9 +189,11 @@ bash deploy/pubblica-dati.sh        # lo manda su Balthasar
 ```
 
 **Velocità.** Nelle prove (Chromium senza finestra, grafica software, Melchior sotto carico) Windows sul
-DX2-66 gira al 50-60% con il ricompilatore e al 40-45% con l'interprete, mentre un gioco DOS sullo stesso
-profilo tiene il 100%. Su un browser con GPU non è stato misurato. Se va a scatti, in CONFIGURA si può
-scendere a un DX-33.
+DX2-66, fermo su Program Manager, gira al 69-80% con il ricompilatore (era al 59-61% prima che il
+ricompilatore compilasse anche i blocchi con istruzioni di sistema, vedi
+[Il ricompilatore in modalità protetta](#il-ricompilatore-in-modalità-protetta)) e al 40-45% con
+l'interprete, mentre un gioco DOS sullo stesso profilo tiene il 100%. Su un browser con GPU non è stato
+misurato. Se va a scatti, in CONFIGURA si può scendere a un DX-33.
 
 Provato con `tools/dev/prova-windows.mjs`: installazione dal portale, avvio con il profilo Windows
 (256 colori) e con un profilo S3 (ripiego su VGA), suono di avvio, brano MIDI con Media Player.
@@ -289,8 +291,9 @@ approssimata a fasce.
 I ricompilatori dinamici di 86Box generano codice macchina x86-64 o ARM64, che WebAssembly non può
 eseguire. Retro486 aggiunge al "nuovo ricompilatore" di 86Box un **backend WebAssembly**: ogni blocco di
 codice x86 caldo diventa un piccolo modulo wasm generato a tempo di esecuzione, compilato dal browser e
-chiamato dal ciclo della CPU come una normale funzione C. Il resto (codice freddo, blocchi con I/O o
-istruzioni di sistema) resta all'interprete.
+chiamato dal ciclo della CPU come una normale funzione C. Il codice freddo resta all'interprete; le
+istruzioni che il ricompilatore non traduce (I/O, istruzioni di sistema, trasferimenti far) chiamano dal
+blocco compilato il gestore dell'interprete.
 
 Misure su Melchior con `tools/dev/misura.mjs` (Chromium headless, intro di Leisure Suit Larry 3 con la
 MT-32, media su 30 secondi dopo 60 di avvio), stessa build, ricompilatore spento o acceso. Durante le
@@ -305,8 +308,68 @@ dell'interprete sono quindi più bassi di quelli a macchina libera, e conta il c
 | Am5x86-133 (build di sviluppo, senza LTO) | 19% (min 17%) | 98% (min 72%) |
 
 Il clock resta fedele finché l'host ce la fa; oltre, la macchina rallenta in modo uniforme (non accelera
-mai). Nella sessione di Larry 3 si compilano circa 3.550 blocchi (4,5 MB di moduli wasm, 1,1-1,4 secondi di
-compilazione in tutto) e circa 470 restano all'interprete perché contengono istruzioni non ricompilate.
+mai). Nella sessione di Larry 3 si compilano circa 4.150 blocchi (5,1 MB di moduli wasm, 1,0-1,2 secondi di
+compilazione in tutto), circa 480 dei quali chiamano per qualche istruzione il gestore dell'interprete.
+
+### Il ricompilatore in modalità protetta
+
+Il codice a 32 bit in modalità protetta andava a circa metà velocità anche con il ricompilatore. La causa,
+misurata con la build di profilo (`-DWJIT_PROFILE`, sotto), era una regola del backend: un blocco con anche
+una sola istruzione lasciata al gestore dell'interprete non si compilava, e tutto il blocco veniva
+interpretato. In modalità reale e V86 capita di rado; nel codice protetto di continuo.
+
+Quanta parte delle istruzioni eseguite passava dall'interprete (finestra di 30-50 secondi):
+
+| Caso | Modo della CPU | Interpretate | Istruzioni che facevano scartare il blocco |
+|---|---|---|---|
+| Larry 3, intro (DX-33) | V86 (EMM386) | 5,4% | OUT, REP MOVSW, REP SCASW, IN |
+| Faery Tale Adventure II in gioco (DOS/4GW, DX4-100) | protetto a 32 bit | 19% | SHL/SHR per CL come prima istruzione, REP MOVSD, DIV, IN, REP CMPSB, FLDCW, MOV Sreg, LAR |
+| Windows 3.11 su Program Manager (DX2-66) | VMM a 32 bit, V86, protetto a 16 bit | 27% | POPFD, gruppo 0F 01 (INVLPG, LGDT, SMSW...), IRETD, PUSHF in V86, OUT, REP MOVSD, REP SCASD, CALL/RETF far |
+
+Le invalidazioni per scrittura sul codice e le ricompilazioni non contano: in Windows, 1 invalidazione
+in 50 secondi; in FTA2, un centinaio. Nessun blocco veniva scartato per altri motivi (uop non tradotti,
+blocchi troppo corti, emissione fallita).
+
+La correzione è quella dei backend nativi di 86Box: si compilano anche i blocchi con chiamate ai gestori
+dell'interprete (`wjit_max_callouts`, `codegen_backend_wasm.c`). Così nessuna istruzione resta
+all'interprete per un blocco scartato; quelle eseguite tramite gestore sono lo 0,7% in Larry 3, l'1,3% in
+FTA2 e il 4% in Windows. Con la correzione è venuto fuori un difetto: POP SS e MOV SS, eseguiti dal
+gestore, lasciavano `cpu_end_block_after_ins` a 2 dopo il blocco compilato e accorciavano il blocco
+registrato subito dopo. Ora il valore si azzera all'uscita dal blocco, come fa l'interprete.
+
+Misure prima e dopo con la build di rilascio, alternate nella stessa finestra di tempo (base, nuova, base,
+nuova) su Melchior con un carico medio fra 16 e 31 su 24 thread dovuto ad altri lavori (fino a 40 nelle
+prove aggiuntive su Larry 3).
+`tools/dev/prova-windows.mjs` dà la media degli ultimi 10 campioni; `tools/dev/misura.mjs` la media su
+30 secondi:
+
+| Caso | Prima | Dopo |
+|---|---|---|
+| Windows 3.11, Program Manager (DX2-66, ET4000/W32 800x600x256) | 61%, 59% | 80%, 69% |
+| Faery Tale Adventure II in gioco (DX4-100) | 58%, 55%, 31% | 81%, 70%, 83%, 79%, 22% |
+| Larry 3, intro (DX-33, DX2-66, DX4-100) | 100% in 6 misure su 8, 85-97% nelle altre | 100% in 6 misure su 8, 89-97% nelle altre |
+
+La seconda coppia è stata misurata con il carico in salita (fino a 31; 37-40 durante le prove su Larry
+3). I cali sotto il 100% di Larry 3 compaiono con il carico alto in tutte e due le build, quindi Larry 3
+non è peggiorato. FTA2 oscilla molto con entrambe le build, anche dentro la stessa misura (la vecchia
+dal 19% al 47%). Le ultime misure sono state prese sul portale v0.6.1 alternando nuova, vecchia e
+nuova: 83%, 31%, 79%. Il 22% della nuova build è una misura isolata, cominciata con il carico a 38.
+
+**Dove va il tempo adesso.** Un profilo della CPU di FTA2 in gioco (`tools/dev/profila.mjs`, build con i
+nomi delle funzioni; il profiler rallenta molto, le proporzioni sono indicative) dà:
+- 31% al codice compilato;
+- 22% al ciclo `exec386_dynarec`, che a ogni blocco cerca quello successivo, lo controlla e conta i cicli;
+- 5% alla traduzione degli indirizzi paginati (`mmutranslate`, quando la pagina non è nella cache di
+  traduzione di 86Box da 256 voci);
+- 6,5% alla grafica SVGA;
+- 3% a REP MOVSD e REPE CMPSB nei gestori dell'interprete.
+
+In modalità protetta un blocco dura 4-8 istruzioni, quindi le strade che restano sono:
+- collegare i blocchi fra loro, il *block linking* dei backend nativi, oppure rendere più leggero il
+  passaggio da un blocco all'altro;
+- allargare la cache di traduzione;
+- alzare il tetto dei moduli vivi: FTA2 e Windows arrivano a 8.192, ma ne risente solo lo 0,2% delle
+  istruzioni.
 
 ### Il ricompilatore dinamico (JIT)
 
@@ -314,11 +377,13 @@ compilazione in tutto) e circa 470 restano all'interprete perché contengono ist
   installazione del modulo nella tabella delle funzioni, preso da
   [PCem-WebAssembly](https://github.com/va3jfl/PCem-WebAssembly), che ha un backend analogo per PCem), `codegen_backend_wasm.c`
   (ciclo di vita dei blocchi, salti in avanti resi con `block`/`br`, lista degli slot liberi),
-  `codegen_backend_wasm_uops.c` (i gestori degli uop, con la semantica del backend ARM64 di 86Box) e
-  `wasm-jit-oracle.c`. `tools/86box/patch/0002-wasm-jit.patch` aggancia il tutto a 86Box.
+  `codegen_backend_wasm_uops.c` (i gestori degli uop, con la semantica del backend ARM64 di 86Box),
+  `wasm-jit-oracle.c` (l'oracolo) e `wasm-jit-profile.c` (il profilo). `tools/86box/patch/0002-wasm-jit.patch`
+  aggancia il tutto a 86Box.
 - **Quando compila.** Un blocco viene interpretato finché non è stato eseguito 16 volte (compilare un
-  `WebAssembly.Module` costa molto più che emettere codice nativo); i blocchi che chiamano i gestori
-  dell'interprete non si compilano. Soglie misurate, non ereditate: sono nel sorgente con i numeri.
+  `WebAssembly.Module` costa molto più che emettere codice nativo). Si compilano anche i blocchi che
+  chiamano i gestori dell'interprete per le istruzioni non tradotte, come nei backend nativi (vedi
+  sopra). Soglie misurate, non ereditate: sono nel sorgente con i numeri.
 - **Accessi alla memoria.** In linea attraverso `readlookup2`/`writelookup2` come nei backend nativi,
   con ripiego su `readmemXl`/`writememXl`.
 - **Thread.** Si compila e si esegue solo sul thread della CPU: una funzione installata nella tabella
@@ -329,12 +394,29 @@ compilazione in tutto) e circa 470 restano all'interprete perché contengono ist
 
 **Verifica.** La build con `-DWJIT_ORACLE` rifà con l'interprete ogni esecuzione di un blocco compilato
 e confronta registri, flag, segmenti, x87 e ogni byte scritto in RAM (`wasm-jit-oracle.c`, dall'oracolo di
-PCem-WebAssembly). Risultati su i486DX-33:
+PCem-WebAssembly). Per i blocchi che chiamano i gestori dell'interprete confronta anche CR2-CR4, DR0-7,
+GDTR, IDTR, LDTR e TR. Un accesso a una periferica, in memoria o su una porta di I/O, rende
+l'esecuzione non ripetibile: quell'esecuzione viene saltata. Risultati su i486DX-33, prima della
+correzione per la modalità protetta (solo blocchi senza chiamate):
 
 | Prova | Blocchi verificati | Saltati (accesso a periferiche) | Divergenze |
 |---|---|---|---|
 | POST del BIOS, avvio di MS-DOS 6.22 con EMM386, intro di Larry 3 (tre esecuzioni) | 20,6 + 20,5 + 10,9 milioni | 1.575 per esecuzione | 0 |
 | `PROVAJIT.COM` (`tools/dev/provajit`): interi a 8/16/32 bit, scorrimenti, MUL/DIV, bit, SETcc, salti, stringhe, pila, x87 | 12,4 milioni | 1.596 | 0 |
+
+Dopo la correzione, con anche i blocchi con chiamate (esecuzioni di blocchi; tra parentesi quelle di
+blocchi con chiamate):
+
+| Prova | Verificati | Saltati (periferiche) | Divergenze |
+|---|---|---|---|
+| `PROVAJIT.COM` (DX-33) | 15,7 milioni (3,6) | 2,1 milioni | 0 |
+| Avvio di MS-DOS 6.22 e intro di Larry 3 (DX-33) | 48,2 milioni (2,4) | 5,0 milioni | 0 |
+| Faery Tale Adventure II con DOS/4GW, dall'avvio al gioco (DX4-100) | 90,7 milioni (14,5) | 21,8 milioni | 0 |
+| Windows 3.11 in modalità 386 avanzata fino a Program Manager, con il suono di avvio (DX2-66) | 33,7 milioni (6,0) | 6,4 milioni | 0 |
+
+Rispetto alla prima versione l'oracolo non segnala più due falsi allarmi. Il primo è `pc` dopo
+un'eccezione, che `x86_doabrt()` riprende da `oldpc`: per esempio la paginazione su richiesta di Windows
+e di DOS/4GW. Il secondo è `cpu_end_block_after_ins`, che fra un blocco e l'altro vale sempre 0.
 
 `PROVAJIT.COM` stampa la stessa somma di controllo (`5D8F9657`) con l'interprete e con il ricompilatore.
 Un errore messo apposta in un gestore (SAR reso logico) produce subito migliaia di divergenze: l'oracolo
@@ -350,14 +432,16 @@ vede.
   l'altro si torna al ciclo in C. È il margine che resta.
 - Gli uop MMX e 3DNow! non sono implementati: i blocchi che li usano restano all'interprete (un 486
   non li esegue mai). REP MOVS/STOS e le istruzioni di I/O passano per i gestori dell'interprete.
-- L'oracolo verifica solo i blocchi "puri"; con le soglie scelte sono gli unici che si compilano. Non
-  sono stati verificati: DOS extender a 32 bit, CPU senza FPU, Pentium. Windows 3.11 in modalità
-  386 avanzata è stato provato: avvio, Program Manager, suono di avvio e Media Player danno gli stessi
-  risultati con l'interprete e con il ricompilatore (`tools/dev/prova-windows.mjs`).
+- Non sono stati verificati con l'oracolo: CPU senza FPU, Pentium, Windows oltre Program Manager. Le
+  esecuzioni che toccano periferiche non si possono ripetere e non sono verificate (il 9-19% nelle prove sopra). Windows
+  3.11 in modalità 386 avanzata è stato provato anche a mano: avvio, Program Manager, suono di avvio e
+  Media Player danno gli stessi risultati con l'interprete e con il ricompilatore
+  (`tools/dev/prova-windows.mjs`).
 - I puntatori dell'ultima istruzione x87 (FSTENV/FSAVE) sono aggiornati dal codice compilato solo con
   `cpu_dyn_accurate_fpu_env = 1`, come in 86Box nativo.
 - Ogni blocco compilato è un modulo wasm nel browser: al massimo 8.192 vivi insieme, oltre si
-  interpreta. Serve una tabella di funzioni espandibile (`-sALLOW_TABLE_GROWTH=1`).
+  interpreta (FTA2 e Windows ci arrivano). Serve una tabella di funzioni espandibile
+  (`-sALLOW_TABLE_GROWTH=1`).
 
 ## Architettura
 
@@ -430,7 +514,10 @@ CMAKE_POLICY_VERSION_MINIMUM=3.5 ROMS_DIR=$PWD/vendor/roms bash tools/86box/buil
 `build-wasm32-jit.sh` applica `tools/86box/patch/*.patch` al sottomodulo 86Box, copia i sorgenti di
 `tools/86box/jit/` in `src/codegen` e compila a 32 bit con `-DDYNAREC=ON` (`BUILD_DIR`, `DIST_DIR`,
 `OPT_FLAGS`, `LINK_FLAGS` come variabili d'ambiente). La build di verifica con l'oracolo:
-`OPT_FLAGS="-O2 -msimd128 -DWJIT_ORACLE"`. Dopo una modifica a 86Box, `tools/86box/rigenera-patch-jit.sh`
+`OPT_FLAGS="-O2 -msimd128 -DWJIT_ORACLE"`. Quella di profilo: `OPT_FLAGS="-O2 -msimd128 -DWJIT_PROFILE"`
+(`wasm-jit-profile.c`: istruzioni per modo della CPU e per via, compilata o interpretata e perché, motivi
+di scarto per opcode, invalidazioni, blocchi caldi; `PROFILO=1 node tools/dev/misura.mjs`,
+`PROFILO=60 node tools/dev/prova-windows.mjs`). Dopo una modifica a 86Box, `tools/86box/rigenera-patch-jit.sh`
 riscrive la patch. Prove: `node tools/dev/misura.mjs` (velocità, `VARIANTI`, `FOTO`, `JITPARAM`) e
 `node tools/dev/prova-jit.mjs` (esegue `PROVAJIT.COM` nella macchina emulata).
 
