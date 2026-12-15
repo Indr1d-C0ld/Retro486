@@ -53,21 +53,29 @@ function cartella(string $sub): string {
     return $d;
 }
 
-// Copia il corpo della richiesta in un file temporaneo, con un limite di byte.
+// Copia il corpo della richiesta in un file temporaneo, con un limite di byte. Un corpo arrivato a
+// metà (connessione caduta, disco pieno) non diventa mai un file buono: si confronta con
+// Content-Length e si controlla ogni scrittura.
 function ricevi_corpo(string $dir, int $max): string {
     $tmp = tempnam($dir, '.ricevo-');
+    if ($tmp === false || realpath(dirname($tmp)) !== realpath($dir)) { if ($tmp) unlink($tmp); errore('Cartella dei dati non scrivibile', 500); }
     $in = fopen('php://input', 'rb');
     $out = fopen($tmp, 'wb');
+    $atteso = isset($_SERVER['CONTENT_LENGTH']) ? (int) $_SERVER['CONTENT_LENGTH'] : -1;
     $n = 0;
+    $fallito = function (string $msg, int $codice) use (&$out, $tmp) { if ($out) fclose($out); @unlink($tmp); errore($msg, $codice); };
     while (!feof($in)) {
         $buf = fread($in, 1 << 20);
         if ($buf === false) break;
         $n += strlen($buf);
-        if ($n > $max) { fclose($out); unlink($tmp); errore("File troppo grande (limite " . intdiv($max, 1 << 20) . " MB)", 413); }
-        fwrite($out, $buf);
+        if ($n > $max) $fallito("File troppo grande (limite " . intdiv($max, 1 << 20) . " MB)", 413);
+        if ($buf !== '' && fwrite($out, $buf) !== strlen($buf)) $fallito('Scrittura non riuscita sul server (disco pieno?)', 507);
     }
-    fclose($in); fclose($out);
+    fclose($in);
+    if (!fflush($out) || !fclose($out)) { $out = null; @unlink($tmp); errore('Scrittura non riuscita sul server (disco pieno?)', 507); }
+    $out = null;
     if ($n === 0) { unlink($tmp); errore('Corpo della richiesta vuoto'); }
+    if ($atteso >= 0 && $n !== $atteso) { unlink($tmp); errore("Invio interrotto: arrivati $n byte di $atteso", 400); }
     chmod($tmp, 0664);
     return $tmp;
 }

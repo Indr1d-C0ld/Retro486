@@ -20,7 +20,20 @@ const w32 = (b, o, v) => { b[o] = v & 0xff; b[o + 1] = (v >> 8) & 0xff; b[o + 2]
 // ---------------------------------------------------------------------------
 // Nomi DOS
 
-const VALID = /^[A-Z0-9!#$%&'()\-@^_`{}~\x80-\xff]+$/;
+// Caratteri ammessi: quelli ASCII dei nomi DOS e i caratteri estesi della code page 437
+// (È, É, Ç, Ñ...). Una lettera che la 437 non ha (À, Ì, Ò, Ù...) non è valida: andrebbe
+// sul disco come "?" e il DOS non riuscirebbe più ad aprire il file.
+const ASCII_OK = /^[A-Z0-9!#$%&'()\-@^_`{}~]$/;
+const charOk = (c) => ASCII_OK.test(c) || (cp437rev.get(c) ?? 0) >= 0x80;
+const VALID = { test: (s) => s.length > 0 && [...s].every(charOk) };
+
+// Una lettera senza posto nella 437 diventa la lettera senza accento (À -> A), come fa il DOS
+// italiano; il resto si scarta.
+function a437(c) {
+  if (charOk(c)) return c;
+  const nuda = c.normalize('NFD').replace(/\p{M}+/gu, '');
+  return [...nuda].every((x) => ASCII_OK.test(x)) ? nuda : '';
+}
 
 export function toShortName(name) {
   const up = String(name).toUpperCase();
@@ -31,6 +44,10 @@ export function toShortName(name) {
   if (!base || base.length > 8 || ext.length > 3 || !VALID.test(base) || (ext && !VALID.test(ext)))
     throw new Error(`Nome non valido per MS-DOS (8.3): ${name}`);
   return base.padEnd(8, ' ') + ext.padEnd(3, ' ');
+}
+
+export function nomeValido(name) {
+  try { toShortName(name); return true; } catch (e) { return false; }
 }
 
 function rawToName(raw) {
@@ -45,8 +62,10 @@ export function sanitizeName(name, taken = new Set()) {
   const dot = up.lastIndexOf('.');
   let base = (dot > 0 ? up.slice(0, dot) : up).replace(/\./g, '');
   let ext = dot > 0 ? up.slice(dot + 1) : '';
-  base = [...base].filter((c) => VALID.test(c)).join('') || 'FILE';
-  ext = [...ext].filter((c) => VALID.test(c)).join('').slice(0, 3);
+  base = [...base].map(a437).join('') || 'FILE';
+  ext = [...ext].map(a437).join('').slice(0, 3);
+  // nomi riservati ai dispositivi: il DOS non aprirebbe né cancellerebbe il file
+  if (/^(CON|PRN|AUX|NUL|CLOCK\$|COM[1-4]|LPT[1-3])$/.test(base)) base = `${base.slice(0, 7)}_`;
   let cand = (base.slice(0, 8) + (ext ? '.' + ext : ''));
   for (let n = 1; taken.has(cand); n++) {
     const tail = `~${n}`;
@@ -391,12 +410,14 @@ export class FatVolume {
     const { parent, raw } = this._parentOf(path);
     const existing = this.readDir(parent.cluster).find((e) => e.raw === raw);
     if (existing?.isDir) throw new Error(`Esiste già una directory con questo nome: ${path}`);
-    if (existing) { if (existing.cluster) this.freeChain(existing.cluster); }
+    // Prima lo spazio, poi si tocca il disco: un file che non entra non cancella quello vecchio.
     const need = Math.ceil(data.length / this.clusterBytes);
-    if (need > this.freeClusters()) {
-      if (existing) this._writeEntry(existing.slot, { raw, attr: existing.attr, cluster: 0, size: 0, when });
-      throw new Error(`Spazio insufficiente per ${path}`);
-    }
+    const recuperati = existing?.cluster ? this.chain(existing.cluster).length : 0;
+    if (need > this.freeClusters() + recuperati) throw new Error(`Spazio insufficiente per ${path}`);
+    // Lo slot prima dei dati: se la directory è piena non restano cluster occupati da nessuno.
+    const slot = existing ? existing.slot : this._freeSlot(parent.cluster);
+    if (need > this.freeClusters() + recuperati) throw new Error(`Spazio insufficiente per ${path}`);
+    if (existing?.cluster) this.freeChain(existing.cluster);
     const clusters = this.allocate(need, { contiguousFrom: contiguous ? 2 : null });
     clusters.forEach((c, i) => {
       const o = this.clusterOffset(c);
@@ -404,7 +425,6 @@ export class FatVolume {
       this.img.set(part, o);
       if (part.length < this.clusterBytes) this.img.fill(0, o + part.length, o + this.clusterBytes);
     });
-    const slot = existing ? existing.slot : this._freeSlot(parent.cluster);
     this._writeEntry(slot, { raw, attr, cluster: clusters[0] || 0, size: data.length, when });
     return clusters;
   }
@@ -413,12 +433,13 @@ export class FatVolume {
     const { parent, raw } = this._parentOf(path);
     const existing = this.readDir(parent.cluster).find((e) => e.raw === raw);
     if (existing) { if (existing.isDir) return existing; throw new Error(`Esiste già un file con questo nome: ${path}`); }
+    const slot = this._freeSlot(parent.cluster);
+    if (this.freeClusters() < 1) throw new Error(`Disco pieno: ${path}`);
     const [c] = this.allocate(1);
     const base = this.clusterOffset(c);
     this.img.fill(0, base, base + this.clusterBytes);
     this._writeEntry(base, { raw: '.'.padEnd(11), attr: ATTR.DIR, cluster: c, size: 0, when });
     this._writeEntry(base + 32, { raw: '..'.padEnd(11), attr: ATTR.DIR, cluster: parent.cluster, size: 0, when });
-    const slot = this._freeSlot(parent.cluster);
     this._writeEntry(slot, { raw, attr: ATTR.DIR, cluster: c, size: 0, when });
     return this.lookup(path);
   }

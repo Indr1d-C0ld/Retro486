@@ -14,6 +14,9 @@ if [[ -f data/dischi/c.img ]]; then
   mkdir -p data/dischi/fabbrica && cp -p data/dischi/c.img.gz data/dischi/fabbrica/c.img.gz
 fi
 
+# un pacchetto per gioco, per installarlo su un disco scaricato prima che il gioco arrivasse
+[[ -f data/dischi/c.img ]] && node tools/pacchetti-giochi.mjs
+
 # copertine dei giochi di serie (dati/libreria/<copertina>)
 mkdir -p data/libreria
 for f in media/giochi/*.png; do [[ -f $f ]] && cp -u "$f" data/libreria/; done

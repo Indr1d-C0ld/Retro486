@@ -143,6 +143,33 @@ export async function writeFile(path, data, onProgress) {
   await writeViaWorker(path, data, onProgress);
 }
 
+// Scrive in OPFS un flusso di byte (per esempio il corpo di una risposta HTTP) senza tenerlo tutto
+// in memoria. Con createWritable il file vero cambia solo alla chiusura: se qualcosa va storto
+// resta quello di prima. `total` serve all'avanzamento e a scoprire un download troncato.
+export async function writeStream(path, stream, total = 0, onProgress) {
+  const { dirPath, name } = splitPath(path);
+  const d = await dir(dirPath, true);
+  const fh = await d.getFileHandle(name, { create: true });
+  if (!fh.createWritable) return writeFile(path, await new Response(stream).blob(), onProgress);
+  const w = await fh.createWritable();
+  let done = 0;
+  try {
+    const reader = stream.getReader();
+    for (;;) {
+      const { value, done: end } = await reader.read();
+      if (end) break;
+      await w.write(value);
+      done += value.byteLength;
+      onProgress?.(done, total);
+    }
+    if (total && done !== total) throw new Error(`download interrotto: ${done} byte di ${total}`);
+    await w.close();
+  } catch (e) {
+    try { await w.abort(); } catch (e2) { /* già chiuso */ }
+    throw e;
+  }
+}
+
 function writeViaWorker(path, data, onProgress) {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('./opfs-writer.js', import.meta.url), { type: 'module' });

@@ -121,9 +121,12 @@ export async function preparaMedia(m, onProgress) {
     const f = await storage.getFile(rel);
     if (f.size === m.byte) return `${storage.vmPath(VM)}media/${m.file}`;
   }
+  // un CD può pesare centinaia di MB: prima lo spazio del browser, poi un download in streaming
+  const st = await storage.estimate();
+  if (st?.quota && m.byte && st.quota - st.usage < m.byte * 1.1)
+    throw new Error(`Spazio del browser insufficiente per ${m.nome}: servono ${Math.ceil(m.byte / 1048576)} MB, liberi ${Math.floor((st.quota - st.usage) / 1048576)} MB.`);
   const r = await fetch(`dati/media/${encodeURIComponent(m.file)}`);
   if (!r.ok) throw new Error(`Download di ${m.nome}: HTTP ${r.status}`);
-  const blob = await r.blob();
-  await storage.writeFile(rel, blob, onProgress);
+  await storage.writeStream(rel, r.body, Number(r.headers.get('Content-Length')) || m.byte || 0, onProgress);
   return `${storage.vmPath(VM)}media/${m.file}`;
 }

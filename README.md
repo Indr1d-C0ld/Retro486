@@ -21,6 +21,7 @@ dischi, profili e supporti.
 - [Joystick e pad](#joystick-e-pad)
 - [Aggiungere giochi dal portale](#aggiungere-giochi-dal-portale)
 - [General MIDI](#general-midi)
+- [Giochi arrivati dopo](#giochi-arrivati-dopo)
 - [Windows 3.11](#windows-311)
 - [Chi può fare cosa](#chi-può-fare-cosa)
 - [Durante il gioco](#durante-il-gioco)
@@ -146,6 +147,15 @@ misura il livello dell'uscita audio. Senza sintetizzatore il livello resta a zer
 0,17 e con l'OPL4-ML a 0,05. La misura dice che suona, non come suona: la resa degli strumenti va
 giudicata a orecchio. I giochi della libreria con partitura per MT-32 (Larry 3) con un sintetizzatore
 General MIDI usano il driver AdLib.
+
+## Giochi arrivati dopo
+
+Il disco di un visitatore è quello che il suo browser ha scaricato la prima volta. Quando nella
+libreria arriva un gioco nuovo, la sua scheda dice *NON INSTALLATO su questo disco* e offre
+**Installa su C:**: il portale scarica il pacchetto del gioco (`dati/pacchetti/<id>.zip`, i file come
+stanno sull'hard disk di serie) e lo copia nella sua cartella, senza toccare il resto del disco né i
+salvataggi. I pacchetti si preparano su Melchior con `node tools/pacchetti-giochi.mjs` (lo lancia
+anche `tools/prepara-dati.sh`) e partono con `deploy/pubblica-dati.sh`.
 
 ## Windows 3.11
 
@@ -392,6 +402,7 @@ tools/
   costruisci.sh        dist/: 86Box + ROM + portale + api
   86box/               build di 86Box: build-wasm32-jit.sh, patch/, jit/ (backend WebAssembly del ricompilatore)
   win311/              installa.mjs (SETUP senza intervento dentro l'emulatore), pacchetto.mjs, AUTO.SHH
+  pacchetti-giochi.mjs un pacchetto ZIP per gioco, dall'hard disk di serie
   dev/                 misura.mjs, prova-jit.mjs, provajit/ (PROVAJIT.COM), profila.mjs, screenshot.mjs
   mbr/  disco/driver/  font/  pixellab/
 deploy/                pubblica.sh, pubblica-dati.sh, balthasar/ (Apache + installatore)

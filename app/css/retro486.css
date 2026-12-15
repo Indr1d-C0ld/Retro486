@@ -60,7 +60,9 @@ body { background: var(--c0); }
 .r-tabs button.on { background: var(--c4); color: var(--c15); }
 .r-tabs button.on .k { color: var(--c14); }
 
-.r-body { flex: 1; padding: 16px; overflow: auto; }
+.r-body { flex: 1; min-height: 0; padding: 16px; overflow: auto; }
+/* il portale è alto quanto la finestra: scorre il corpo, intestazione, schede e barra di stato restano */
+.r-screen { height: 100%; min-height: 0; }
 .r-loading { color: var(--c14); }
 
 .r-status {
