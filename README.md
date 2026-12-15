@@ -264,7 +264,8 @@ e nel browser.
 
 - *Riscarica dal server* butta le modifiche fatte in questo browser e riprende l'ultimo disco salvato.
 - A ogni *Salva l'hard disk sul server* il server tiene le tre versioni precedenti
-  (`dati/dischi/c.img.gz.1` … `.3`).
+  (`dati/dischi/c.img.gz.1` … `.3`). Queste copie, come quelle `*.prima-di-*`, si scaricano solo con
+  l'account admin: chi visita il sito riceve 401.
 - *Ripristina il disco di fabbrica* riporta il disco di questo browser a com'era appena preparato (solo
   MS-DOS e i giochi di serie), da una copia che il server non sovrascrive mai
   (`dati/dischi/fabbrica/c.img.gz`). Sul server resta l'ultimo disco salvato finché non si salva di nuovo.
