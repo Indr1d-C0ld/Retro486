@@ -1,0 +1,42 @@
+{
+  "packageId": "io.github.indr1dc0ld.retro486",
+  "host": "__HOST__",
+  "name": "Retro486",
+  "launcherName": "Retro486",
+  "display": "fullscreen",
+  "orientation": "default",
+  "themeColor": "#00AAAA",
+  "themeColorDark": "#00AAAA",
+  "navigationColor": "#000000",
+  "navigationColorDark": "#000000",
+  "navigationDividerColor": "#000000",
+  "navigationDividerColorDark": "#000000",
+  "backgroundColor": "#0000AA",
+  "enableNotifications": false,
+  "startUrl": "/retro486/",
+  "iconUrl": "__ICONE__/icona-512.png",
+  "maskableIconUrl": "__ICONE__/icona-maschera-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "__CHIAVE__",
+    "alias": "retro486"
+  },
+  "appVersionName": "__VERSIONE__",
+  "appVersionCode": 0,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://__HOST__/retro486/",
+  "minSdkVersion": 24,
+  "fingerprints": [],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "appVersion": "__VERSIONE__"
+}

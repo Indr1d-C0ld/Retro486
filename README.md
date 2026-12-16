@@ -18,6 +18,7 @@ dischi, profili e supporti.
 - [Immagini](#immagini)
 - [Il portale, sezione per sezione](#il-portale-sezione-per-sezione)
 - [Italiano e inglese](#italiano-e-inglese)
+- [App Android](#app-android)
 - [La macchina emulata](#la-macchina-emulata)
 - [Joystick e pad](#joystick-e-pad)
 - [Aggiungere giochi dal portale](#aggiungere-giochi-dal-portale)
@@ -49,7 +50,7 @@ dischi, profili e supporti.
 | **Monitor** | CRT in WebGL2 (curvatura, scanline, maschera dei fosfori, bloom, persistenza...) con ripiego su Canvas 2D senza GPU; cornice sempre in 4:3, solo schermo, schermo intero, rumori d'epoca |
 | **Server** | Apache + PHP 8.4 su Balthasar: hard disk compresso (6,5 MB), copia di fabbrica, profili, CMOS, floppy e CD; sito aperto, scritture solo per l'admin (Basic Auth) |
 | **Browser** | Chrome, Edge, Firefox recenti: servono SharedArrayBuffer (la pagina è isolata con COOP/COEP) e l'Origin Private File System. La build è a 32 bit e non chiede memory64; Safari non è stato provato. Su tablet e telefono lo schermo fa da trackpad e c'è una tastiera a schermo |
-| **Versione** | 0.9.0 (dicembre 2026): portale in italiano e in inglese, tastiera del PC italiana o americana; dalla 0.8 anche su tablet e telefono. Vedi [Versioni](#versioni) |
+| **Versione** | 0.9.1 (dicembre 2026): app Android (Trusted Web Activity) e sito installabile; dalla 0.9 portale in italiano e in inglese. Vedi [Versioni](#versioni) |
 
 ## Immagini
 
@@ -93,6 +94,34 @@ italiani.
   All'accensione il portale riattiva o commenta la riga `KEYB IT` di `AUTOEXEC.BAT` e imposta il
   `[keyboard]` di `SYSTEM.INI`. Una tastiera scelta a mano in quei file resta com'è. La tastiera a
   schermo dei tablet traduce i caratteri nella stessa disposizione.
+
+## App Android
+
+<img src="docs/img/17-app-android.png" alt="L'app Android di Retro486 a schermo intero" width="270">
+
+Retro486 c'è anche come app Android: una **Trusted Web Activity** generata con
+[Bubblewrap](https://github.com/GoogleChromeLabs/bubblewrap). È un guscio di poco più di 1 MB che apre il sito
+in Chrome a schermo intero, senza barra dell'indirizzo, con la sua icona: il chip del portale su ciano VGA. Funziona tutto come nel browser: tablet, inglese, hard disk nel proprio dispositivo. L'app si
+aggiorna con il sito, senza ripubblicarla. Servono la connessione e Chrome.
+
+- **Il sito come app.** Il portale ha un manifest web (`app/manifest.webmanifest`, icone in `app/assets/app/`).
+  Lo stesso manifest permette di installare il sito anche da Chrome sul computer.
+- **Il progetto.** Nel repository c'è solo il modello `android/twa-manifest.modello.json`, con il
+  pacchetto `io.github.indr1dc0ld.retro486`. `bash android/prepara.sh` lo completa con l'indirizzo del sito
+  preso da `deploy/locale.env` e con la versione di `package.json` (0.9.1 diventa il codice 901). Poi
+  genera il progetto Gradle in `android/progetto/`, fuori da git, come l'indirizzo. Con `--debug`
+  costruisce anche un APK di prova.
+- **La firma.** La build di rilascio si fa con `cd android/progetto && bubblewrap build`. Chiede le password
+  della chiave `~/.android/retro486-firma.keystore` (alias `retro486`), che non è nel repository: senza di
+  lei l'app non si può più aggiornare. Escono `app-release-signed.apk` e il pacchetto per il Play Store
+  `app-release-bundle.aab`.
+- **Il collegamento con il dominio.** Android apre l'app senza barra solo se il dominio la riconosce in
+  `https://<dominio>/.well-known/assetlinks.json`, con l'impronta SHA-256 della chiave. Il file è uno per
+  tutto il dominio, con una voce per ogni app (AETHER e Retro486), e lo installa la landing di Balthasar
+  dal suo repository. L'impronta si legge senza password:
+  `apksigner verify --print-certs android/progetto/app-release-signed.apk`.
+- **Prova.** Nell'emulatore Android 16 la verifica del collegamento risponde `true`, e l'app si apre a
+  schermo intero e accende il PC.
 
 ## Il portale, sezione per sezione
 
@@ -756,7 +785,8 @@ Ogni versione pubblicata ha il suo tag su GitHub (`v0.X.Y`) e un post nel diario
 
 | Versione | Data | Novità |
 |---|---|---|
-| **0.9.0** | 16/12/2026 | Portale in inglese oltre che in italiano: pulsante EN/IT nella barra di stato, scelta iniziale dalla lingua del browser, circa 370 testi tradotti (`app/js/retro/lingua.js`, `lingua-en.js`), schede dei giochi di serie in inglese, errori del file system tradotti. *Tastiera del PC* in CONFIGURA: italiana o americana, di serie come la lingua, applicata a MS-DOS (`KEYB IT`), a Windows 3.11 (`kbdit.dll`) e alla tastiera a schermo |
+| **0.9.1** | 16/12/2026 | App Android: Trusted Web Activity con Bubblewrap (`android/`), firmata e collegata al dominio con `assetlinks.json`; manifest web e icone, così il sito si installa anche come app. Corretto un errore all'accensione in inglese sugli schermi piccoli |
+| 0.9.0 | 16/12/2026 | Portale in inglese oltre che in italiano: pulsante EN/IT nella barra di stato, scelta iniziale dalla lingua del browser, circa 370 testi tradotti (`app/js/retro/lingua.js`, `lingua-en.js`), schede dei giochi di serie in inglese, errori del file system tradotti. *Tastiera del PC* in CONFIGURA: italiana o americana, di serie come la lingua, applicata a MS-DOS (`KEYB IT`), a Windows 3.11 (`kbdit.dll`) e alla tastiera a schermo |
 | 0.8.0 | 16/12/2026 | Esperienza d'uso. Su tablet e telefoni lo schermo fa da trackpad e c'è una tastiera a schermo (Esc, F1-F10, frecce, modificatori; ABC per la tastiera del sistema, tradotta in tasti italiani); pulsanti da 44 px; solo schermo sugli schermi piccoli. Righe e profili da tastiera, focus visibile, dialoghi in italiano con Tab trattenuto, focus restituito e niente doppi clic; barre di avanzamento che bloccano la tastiera. Conferme prima di perdere modifiche, *Carica un'immagine (.img)*, errori in parole con *Riprova*, pannelli lenti che non sovrascrivono quelli nuovi, libreria e supporti anche senza server, profilo con CD proposto ai giochi su CD. Alla macchina: tasti mai bloccati, pad nell'ordine di collegamento, audio che riparte, CRT che regge la perdita del contesto WebGL, uscita sicura |
 | 0.7.2 | 16/12/2026 | Ricompilatore: la cache di traduzione degli indirizzi resta valida quando la CPU passa al ring 3, invece di svuotarsi quasi 2 milioni di volte in 50 secondi. Windows 3.11 esegue circa il 22% di istruzioni in più per secondo reale, mentre la percentuale nella barra di stato scende dall'86% al 77-78% perché la CPU emulata non paga più quelle ricerche (vedi [Fra un blocco e l'altro](#fra-un-blocco-e-laltro-collegamento-dei-blocchi-e-cache-di-traduzione)). Il collegamento diretto fra blocchi è scritto ma spento, perché nel browser non conviene. Oracolo: 0 divergenze; prove d'uso in Windows, FTA2 e Larry 3 |
 | 0.7.1 | 16/12/2026 | Correzioni minori dall'audit, dati e server: ZIP con controllo di CRC e lunghezze, cartelle vuote e date; driver audio scelti dentro Windows rispettati; FAT con nomi non digitabili, `.`/`..` e dispositivi rifiutati, attributi conservati, directory danneggiate innocue; il disco nel browser senza seconda copia in memoria e protetto da altre schede; 409 quando un altro dispositivo admin ha salvato; scritture del server una alla volta e mai su JSON danneggiati; solo immagini di floppy e CD fra i supporti; cache di Apache e impronta anche su `86Box.mjs`; pubblicazione con controlli e verifica che non scrive |

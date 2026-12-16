@@ -10,3 +10,4 @@ node_modules/
 # impostazioni locali di pubblicazione (indirizzo del server)
 /deploy/locale.env
 __pycache__/
+/android/progetto/

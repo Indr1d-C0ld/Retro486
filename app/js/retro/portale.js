@@ -1293,7 +1293,7 @@ function macchina(p, voce) {
     h('span.r-machine-title', null, `${p.nome}${voce ? ` · ${voce.titolo}` : ''}`),
     h('span.r-grow'),
     h('label.r-check', { title: t('Ventola, hard disk, floppy e CD-ROM') }, h('input', { type: 'checkbox', checked: !!app.stato.rumori, onchange: (e) => { app.stato.rumori = e.target.checked; saveStato(); rumori.imposta({ attivo: e.target.checked }); } }), t(' Rumori')),
-    h('label.r-check', { title: t('Nasconde menu e barre di 86Box: resta solo lo schermo') }, h('input', { type: 'checkbox', checked: !!app.stato.soloSchermo, onchange: (e) => { app.stato.soloSchermo = e.target.checked; saveStato(); host.classList.toggle('solo', e.target.checked); } }), t(' Solo schermo')),
+    h('label.r-check.r-solo', { title: t('Nasconde menu e barre di 86Box: resta solo lo schermo') }, h('input', { type: 'checkbox', checked: !!app.stato.soloSchermo, onchange: (e) => { app.stato.soloSchermo = e.target.checked; saveStato(); host.classList.toggle('solo', e.target.checked); } }), t(' Solo schermo')),
     h('label.r-check', null, h('input', { type: 'checkbox', checked: app.crt.enabled !== false, onchange: (e) => { app.crt.enabled = e.target.checked; saveCrtSettings(app.crt); applicaCrt(); } }), ' CRT'),
     touchPrincipale() ? pulsante(t('Tastiera'), () => tastiera?.mostra(!tastiera.visibile)) : null,
     pulsante(t('Schermo intero'), () => { app.window.fullscreen(); alPc(); }),
@@ -1318,7 +1318,7 @@ function macchina(p, voce) {
   // al monitor: solo schermo per questa accensione, senza cambiare la preferenza salvata
   const piccolo = Math.min(innerWidth, innerHeight) < 600;
   host.classList.toggle('solo', !!app.stato.soloSchermo || piccolo);
-  if (piccolo && !app.stato.soloSchermo) barra.querySelector('label[title^="Nasconde"] input').checked = true;
+  if (piccolo && !app.stato.soloSchermo) { const c = barra.querySelector('.r-solo input'); if (c) c.checked = true; }
   if (touchPrincipale()) attivaTrackpad(win, app.emu);
   rumori = new Rumori(app.emu, win, { volume: app.stato.rumoriVolume ?? 0.5 });
   if (app.stato.rumori) rumori.accendi();
