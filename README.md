@@ -48,7 +48,7 @@ dischi, profili e supporti.
 | **Monitor** | CRT in WebGL2 (curvatura, scanline, maschera dei fosfori, bloom, persistenza...) con ripiego su Canvas 2D senza GPU; cornice sempre in 4:3, solo schermo, schermo intero, rumori d'epoca |
 | **Server** | Apache + PHP 8.4 su Balthasar: hard disk compresso (6,5 MB), copia di fabbrica, profili, CMOS, floppy e CD; sito aperto, scritture solo per l'admin (Basic Auth) |
 | **Browser** | Chrome, Edge, Firefox recenti per computer: servono SharedArrayBuffer (la pagina è isolata con COOP/COEP) e l'Origin Private File System. La build è a 32 bit e non chiede memory64; Safari non è stato provato |
-| **Versione** | 0.7.1 (dicembre 2026): dati più al sicuro (ZIP controllati, FAT, due schede, due dispositivi admin) e pubblicazione più robusta; dalla 0.7.0 il ricompilatore accelera anche Windows 3.11 e i giochi a 32 bit. Vedi [Versioni](#versioni) |
+| **Versione** | 0.7.2 (dicembre 2026): in Windows 3.11 il ricompilatore fa circa il 22% di lavoro in più per secondo reale (cache di traduzione conservata fra i cambi di anello); la 0.7.1 ha messo più al sicuro dati e server. Vedi [Versioni](#versioni) |
 
 ## Immagini
 
@@ -107,7 +107,7 @@ Profili predefiniti:
 | Gaming Rig 1994 | i486DX2-66, 16 MB, S3 Trio64, SB16, General MIDI | tempo reale (JIT) |
 | Top di gamma 1995 | iDX4-100, 32 MB, S3 Trio64, SB16, General MIDI | tempo reale (JIT) |
 | PC economico 1991 | i486SX-25, 4 MB, ET4000, SB Pro 2 | tempo reale (interprete) |
-| Postazione Windows 3.11 | i486DX2-66, 16 MB, Tseng ET4000/W32, SB16, General MIDI | 69-85% con Windows (JIT), vedi sotto |
+| Postazione Windows 3.11 | i486DX2-66, 16 MB, Tseng ET4000/W32, SB16, General MIDI | 77-81% con Windows (JIT), vedi sotto |
 
 Con i giochi DOS in modalità protetta a 32 bit il JIT non tiene sempre il tempo reale: Faery Tale
 Adventure II sul *Top di gamma 1995* gira al 70-83%.
@@ -200,10 +200,14 @@ bash deploy/pubblica-dati.sh        # lo manda su Balthasar
 ```
 
 **Velocità.** Nelle prove (Chromium senza finestra, grafica software, Melchior sotto carico) Windows sul
-DX2-66, fermo su Program Manager, gira al 69-85% con il ricompilatore (era al 59-61% prima che il
-ricompilatore compilasse anche i blocchi con istruzioni di sistema, vedi
-[Il ricompilatore in modalità protetta](#il-ricompilatore-in-modalità-protetta)) e al 40-45% con
-l'interprete, mentre un gioco DOS sullo stesso profilo tiene il 100%. Su un browser con GPU non è stato
+DX2-66, fermo su Program Manager, gira al 77-81% con il ricompilatore e al 40-45% con l'interprete,
+mentre un gioco DOS sullo stesso profilo tiene il 100%. La percentuale dice quanto tempo emulato passa
+in un secondo reale. Dalla 0.7.2 è un po' più bassa che nella 0.7.0 e 0.7.1 (85-86%), ma in quel
+tempo Windows esegue circa il 22% di istruzioni in più: le operazioni finiscono prima, mentre orologio,
+suoni e animazioni a tempo seguono il tempo emulato. Vedi
+[Il ricompilatore in modalità protetta](#il-ricompilatore-in-modalità-protetta) (era al 59-61% prima
+della 0.7.0) e
+[Fra un blocco e l'altro](#fra-un-blocco-e-laltro-collegamento-dei-blocchi-e-cache-di-traduzione). Su un browser con GPU non è stato
 misurato. Se va a scatti, in CONFIGURA si può scendere a un DX-33.
 
 Provato con `tools/dev/prova-windows.mjs`: installazione dal portale, avvio con il profilo Windows
@@ -683,7 +687,8 @@ Ogni versione pubblicata ha il suo tag su GitHub (`v0.X.Y`) e un post nel diario
 
 | Versione | Data | Novità |
 |---|---|---|
-| **0.7.1** | 16/12/2026 | Correzioni minori dall'audit, dati e server: ZIP con controllo di CRC e lunghezze, cartelle vuote e date; driver audio scelti dentro Windows rispettati; FAT con nomi non digitabili, `.`/`..` e dispositivi rifiutati, attributi conservati, directory danneggiate innocue; il disco nel browser senza seconda copia in memoria e protetto da altre schede; 409 quando un altro dispositivo admin ha salvato; scritture del server una alla volta e mai su JSON danneggiati; solo immagini di floppy e CD fra i supporti; cache di Apache e impronta anche su `86Box.mjs`; pubblicazione con controlli e verifica che non scrive |
+| **0.7.2** | 16/12/2026 | Ricompilatore: la cache di traduzione degli indirizzi resta valida quando la CPU passa al ring 3, invece di svuotarsi quasi 2 milioni di volte in 50 secondi. Windows 3.11 esegue circa il 22% di istruzioni in più per secondo reale, mentre la percentuale nella barra di stato scende dall'86% al 77-78% perché la CPU emulata non paga più quelle ricerche (vedi [Fra un blocco e l'altro](#fra-un-blocco-e-laltro-collegamento-dei-blocchi-e-cache-di-traduzione)). Il collegamento diretto fra blocchi è scritto ma spento, perché nel browser non conviene. Oracolo: 0 divergenze; prove d'uso in Windows, FTA2 e Larry 3 |
+| 0.7.1 | 16/12/2026 | Correzioni minori dall'audit, dati e server: ZIP con controllo di CRC e lunghezze, cartelle vuote e date; driver audio scelti dentro Windows rispettati; FAT con nomi non digitabili, `.`/`..` e dispositivi rifiutati, attributi conservati, directory danneggiate innocue; il disco nel browser senza seconda copia in memoria e protetto da altre schede; 409 quando un altro dispositivo admin ha salvato; scritture del server una alla volta e mai su JSON danneggiati; solo immagini di floppy e CD fra i supporti; cache di Apache e impronta anche su `86Box.mjs`; pubblicazione con controlli e verifica che non scrive |
 | 0.7.0 | 16/12/2026 | Il ricompilatore compila anche i blocchi con chiamate all'interprete: Windows 3.11 dal 59-61% al 69-85%, FTA2 dal 55-58% al 70-83%, Larry 3 sempre al 100%; oracolo esteso e build di profilo (`-DWJIT_PROFILE`). Le copie di sicurezza dell'hard disk sul server si scaricano solo con l'account admin |
 | 0.6.1 | 15/12/2026 | Faery Tale Adventure II in italiano nella Libreria, con i dati su CD; repository pubblico. Correzioni dall'audit: il FAT non perde file se il disco si riempie, nomi con accenti e nomi riservati, download dei CD a flusso con controllo dello spazio, accensione protetta da errori e doppi avvii, la libreria scorre su schermi piccoli, pacchetti dei giochi di serie installabili dalla Libreria, upload del disco controllato sul server |
 | 0.6.0 | 27/11/2026 | Sito aperto a tutti: ognuno gioca con il suo hard disk nel browser; scrive sul server solo l'admin (*Accedi*) |
