@@ -1,0 +1,20 @@
+{
+  "name": "Retro486",
+  "short_name": "Retro486",
+  "description": "A real 486 PC in the browser: 86Box in WebAssembly with MS-DOS 6.22, Windows 3.11, Sound Blaster and Roland MT-32.",
+  "lang": "it",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#0000AA",
+  "theme_color": "#00AAAA",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    { "src": "assets/app/icona-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/app/icona-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/app/icona-maschera-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
