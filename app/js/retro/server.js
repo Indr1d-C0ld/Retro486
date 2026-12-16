@@ -31,14 +31,21 @@ async function json(url, opts) {
 // mtime dei file del server che il portale riscrive (X-Versione: vedi api/_comune.php)
 const versioni = {};
 
+// L'ultima risposta buona di stato.php resta nel browser: senza server la libreria e i supporti già
+// scaricati si usano lo stesso (i giochi sono sull'hard disk di questo browser, i CD nel suo storage).
+const CACHE_STATO = 'retro486.ultimo-stato';
+
 export async function stato() {
   try {
     const r = await json(`${API}stato.php`);
     Object.assign(versioni, r.versioni || {});
+    try { localStorage.setItem(CACHE_STATO, JSON.stringify({ libreria: r.libreria, media: r.media, profili: r.profili, versione: r.versione })); } catch (e) { /* pieno o privato */ }
     return r;
   } catch (e) {
     console.warn('[Retro486] backend non raggiungibile:', e.message);
-    return { offline: true, dischi: [], libreria: [], profili: [], media: [], nvr: [] };
+    let c = {};
+    try { c = JSON.parse(localStorage.getItem(CACHE_STATO) || '{}') || {}; } catch (e2) { /* rovinato */ }
+    return { offline: true, dischi: [], libreria: c.libreria || [], profili: c.profili || [], media: c.media || [], nvr: [], versione: c.versione || '' };
   }
 }
 
@@ -146,6 +153,7 @@ export async function preparaMedia(m, onProgress) {
     if (f.size === m.byte) return `${storage.vmPath(VM)}media/${m.file}`;
   }
   // un CD può pesare centinaia di MB: prima lo spazio del browser, poi un download in streaming
+  if (!navigator.onLine) throw new Error(`${m.nome} non è ancora in questo browser e la connessione manca`);
   const st = await storage.estimate();
   if (st?.quota && m.byte && st.quota - st.usage < m.byte * 1.1)
     throw new Error(`Spazio del browser insufficiente per ${m.nome}: servono ${Math.ceil(m.byte / 1048576)} MB, liberi ${Math.floor((st.quota - st.usage) / 1048576)} MB.`);

@@ -192,7 +192,24 @@ export class Crt {
     this.ok = !!this.gl;
     this.t0 = performance.now();
     this.frame = 0;
+    this.onCambio = null; // chi lo usa ridisegna (mostra il canvas originale) quando ok cambia
     if (this.ok) this._init();
+    // Un reset della GPU (driver, sospensione, troppe schede) fa perdere il contesto: senza questo lo
+    // schermo resterebbe nero con ok ancora vero. Si torna al canvas di 86Box finché non riparte.
+    this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.ok = false; this.perso = true; this.onCambio?.(); });
+    this.canvas.addEventListener('webglcontextrestored', () => {
+      this.perso = false; this.ok = true; this._init();
+      if (this.fb) this.fb.forEach((f) => { f.w = 0; f.h = 0; });
+      this.onCambio?.();
+    });
+  }
+
+  // Libera subito il contesto WebGL (il browser ne tiene pochi: l'anteprima del pannello MONITOR ne
+  // creava uno a ogni visita).
+  distruggi() {
+    this.ok = false;
+    this.gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    this.gl = null;
   }
 
   _shader(type, text) {

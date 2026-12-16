@@ -19,7 +19,8 @@ export function h(tag, attrs, ...children) {
   if (classes.length) el.className = classes.join(' ');
   if (attrs) {
     for (const [k, v] of Object.entries(attrs)) {
-      if (v === undefined || v === null || v === false) continue;
+      if (v === undefined || v === null) continue;
+      if (v === false) { if (k === 'spellcheck' || k.startsWith('aria-')) el.setAttribute(k, 'false'); else if (k in el && typeof el[k] === 'boolean') el[k] = false; continue; }
       if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
       else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
       else if (k === 'dataset') Object.assign(el.dataset, v);
@@ -185,38 +186,79 @@ export function isDialogOpen() {
 
 // Generic modal dialog. `buttons`: [{ label, value, default, left, onClick }]
 // onClick may return false to keep the dialog open. Resolves with the value.
-export function dialog({ title, icon: iconName, body, buttons = [{ label: 'OK', value: true, default: true }], className = '', width, onOpen, closeValue = null }) {
+// primaDiChiudere(motivo): facoltativa, per Esc e ✕; se restituisce false il dialogo resta aperto.
+// Retro486: chiusura una sola volta, pulsanti fermi mentre un onClick lavora, Tab che resta nel
+// dialogo, focus restituito a chi lo aveva, testi in italiano.
+let idDialogo = 0;
+const FOCALIZZABILI = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function intrappolaTab(e, dlg) {
+  if (e.key !== 'Tab') return;
+  const el = [...dlg.querySelectorAll(FOCALIZZABILI)].filter((x) => x.offsetParent !== null);
+  if (!el.length) { e.preventDefault(); dlg.focus(); return; }
+  const primo = el[0], ultimo = el[el.length - 1];
+  if (e.shiftKey && (document.activeElement === primo || !dlg.contains(document.activeElement))) { e.preventDefault(); ultimo.focus(); }
+  else if (!e.shiftKey && (document.activeElement === ultimo || !dlg.contains(document.activeElement))) { e.preventDefault(); primo.focus(); }
+}
+
+export function dialog({ title, icon: iconName, body, buttons = [{ label: 'OK', value: true, default: true }], className = '', width, onOpen, closeValue = null, primaDiChiudere = null }) {
   return new Promise((resolve) => {
+    const prima = document.activeElement;
+    const idTitolo = `dialogo-${++idDialogo}`;
     const backdrop = h('div.modal-backdrop');
-    const dlg = h(`div.dialog${className ? '.' + className.split(' ').join('.') : ''}`, { role: 'dialog', 'aria-modal': 'true' });
+    const dlg = h(`div.dialog${className ? '.' + className.split(' ').join('.') : ''}`, { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': idTitolo, tabindex: '-1' });
     if (width) dlg.style.width = width;
+    let chiuso = false;
+    let occupato = false;
     const close = (value) => {
+      if (chiuso) return;
+      chiuso = true;
       backdrop.remove();
-      dialogStack.splice(dialogStack.indexOf(dlg), 1);
+      const i = dialogStack.indexOf(dlg);
+      if (i >= 0) dialogStack.splice(i, 1);
       document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      if (prima?.isConnected && typeof prima.focus === 'function') prima.focus();
       resolve(value);
+    };
+    const chiudiSeSiPuo = async (motivo) => {
+      if (occupato || chiuso) return;
+      if (primaDiChiudere && (await primaDiChiudere(motivo)) === false) return;
+      close(closeValue);
     };
     const titleBar = h('div.dialog-title', null,
       iconName ? icon(iconName) : null,
-      h('span.title', null, title || '86Box'),
-      h('button.close', { title: 'Close', onclick: () => close(closeValue) }, '✕'));
+      h('span.title', { id: idTitolo }, title || '86Box'),
+      h('button.close', { title: 'Chiudi', 'aria-label': 'Chiudi', onclick: () => chiudiSeSiPuo('chiudi') }, '✕'));
     const bodyEl = h('div.dialog-body');
     if (body) bodyEl.append(...(Array.isArray(body) ? body : [body]));
     const btnRow = h('div.dialog-buttons');
     const left = h('div.left');
     let defBtn = null;
+    const tutti = [];
     for (const b of buttons) {
       const el = h('button.btn', { type: 'button' }, b.label);
       if (b.default) { el.classList.add('default'); defBtn = el; }
       if (b.disabled) el.disabled = true;
       el.addEventListener('click', async () => {
+        if (occupato || chiuso) return;
         if (b.onClick) {
-          const r = await b.onClick(dlg);
+          // mentre lavora (copia di un gioco, invio al server) niente secondo clic, niente Esc
+          occupato = true;
+          const prima2 = tutti.map((x) => x.disabled);
+          tutti.forEach((x) => { x.disabled = true; });
+          let r;
+          try { r = await b.onClick(dlg); } finally {
+            occupato = false;
+            tutti.forEach((x, i) => { x.disabled = prima2[i]; });
+          }
           if (r === false) return;
         }
         if (b.value !== undefined) close(b.value);
       });
       b.el = el;
+      tutti.push(el);
       (b.left ? left : btnRow).append(el);
     }
     if (left.childElementCount) btnRow.prepend(left);
@@ -228,8 +270,9 @@ export function dialog({ title, icon: iconName, body, buttons = [{ label: 'OK', 
 
     const onKey = (e) => {
       if (dialogStack[dialogStack.length - 1] !== dlg) return;
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(closeValue); }
-      if (e.key === 'Enter' && defBtn && !defBtn.disabled && !(e.target instanceof HTMLTextAreaElement) && !(e.target instanceof HTMLSelectElement) && !(e.target instanceof HTMLButtonElement)) {
+      intrappolaTab(e, dlg);
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); chiudiSeSiPuo('esc'); }
+      if (e.key === 'Enter' && !occupato && defBtn && !defBtn.disabled && !(e.target instanceof HTMLTextAreaElement) && !(e.target instanceof HTMLSelectElement) && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         defBtn.click();
       }
@@ -247,12 +290,14 @@ export function dialog({ title, icon: iconName, body, buttons = [{ label: 'OK', 
       dlg.style.left = `${r.left}px`;
       dlg.style.top = `${r.top}px`;
     });
-    document.addEventListener('mousemove', (e) => {
+    const onMove = (e) => {
       if (!drag) return;
       dlg.style.left = `${Math.max(0, e.clientX - drag.dx)}px`;
       dlg.style.top = `${Math.max(0, e.clientY - drag.dy)}px`;
-    });
-    document.addEventListener('mouseup', () => { drag = null; });
+    };
+    const onUp = () => { drag = null; };
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
 
     onOpen?.(dlg, close);
     (dlg.querySelector('[autofocus]') || defBtn || dlg).focus?.();
@@ -278,7 +323,7 @@ export function messageBox({ title = '86Box', header, text, kind = 'info', butto
   });
 }
 
-export function confirm(text, { title = '86Box', yes = 'Yes', no = 'No', header } = {}) {
+export function confirm(text, { title = '86Box', yes = 'Sì', no = 'No', header } = {}) {
   return messageBox({ title, header, text, kind: 'question', buttons: [{ label: yes, value: true, default: true }, { label: no, value: false }] });
 }
 
@@ -295,7 +340,7 @@ export function prompt(label, value = '', { title = '86Box', validate } = {}) {
         if (msg) { err.textContent = msg; return false; }
         return true;
       }, value: true },
-      { label: 'Cancel', value: false },
+      { label: 'Annulla', value: false },
     ],
     onOpen: () => setTimeout(() => { input.focus(); input.select(); }, 0),
   }).then((ok) => (ok ? input.value : null));
@@ -323,20 +368,38 @@ export function downloadBlob(blob, name) {
 }
 
 // A progress dialog; returns { update(fraction, text), close() }.
+// Retro486: è un dialogo come gli altri (isDialogOpen() è vero, F1-F10 non passano) e tiene la
+// tastiera: Invio o Spazio sul pulsante che l'ha aperto non ripartono una seconda volta.
 export function progressDialog(title, text) {
   const bar = h('div');
-  const label = h('div', null, text);
-  const backdrop = h('div.modal-backdrop', null,
-    h('div.dialog', { style: { width: '380px' } },
-      h('div.dialog-title', null, h('span.title', null, title)),
-      h('div.dialog-body', null, label, h('div.progress', { style: { width: '100%', background: 'var(--border-light)' } }, bar))));
+  const label = h('div', { role: 'status', 'aria-live': 'polite' }, text);
+  const dlg = h('div.dialog', { style: { width: '380px' }, role: 'dialog', 'aria-modal': 'true', 'aria-label': title, tabindex: '-1' },
+    h('div.dialog-title', null, h('span.title', null, title)),
+    h('div.dialog-body', null, label, h('div.progress', { style: { width: '100%', background: 'var(--border-light)' }, role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100' }, bar)));
+  const backdrop = h('div.modal-backdrop', null, dlg);
+  const prima = document.activeElement;
+  const blocca = (e) => { if (dialogStack[dialogStack.length - 1] === dlg && e.key !== 'F5' && e.key !== 'F12') { e.preventDefault(); e.stopPropagation(); } };
   document.body.append(backdrop);
+  dialogStack.push(dlg);
+  document.addEventListener('keydown', blocca, true);
+  dlg.focus();
+  let chiuso = false;
   return {
     update(f, t) {
-      bar.style.width = `${Math.round(Math.max(0, Math.min(1, f)) * 100)}%`;
+      const pc = Math.round(Math.max(0, Math.min(1, f)) * 100);
+      bar.style.width = `${pc}%`;
+      bar.parentNode.setAttribute('aria-valuenow', String(pc));
       if (t) label.textContent = t;
     },
-    close() { backdrop.remove(); },
+    close() {
+      if (chiuso) return;
+      chiuso = true;
+      backdrop.remove();
+      const i = dialogStack.indexOf(dlg);
+      if (i >= 0) dialogStack.splice(i, 1);
+      document.removeEventListener('keydown', blocca, true);
+      if (prima?.isConnected && typeof prima.focus === 'function') prima.focus();
+    },
   };
 }
 

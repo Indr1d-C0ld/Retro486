@@ -47,8 +47,8 @@ dischi, profili e supporti.
 | **Giochi** | Libreria con avvio diretto, giochi aggiunti dal portale da un archivio ZIP; di serie Leisure Suit Larry 3 nella traduzione italiana di [melchior-larry3](https://github.com/Indr1d-C0ld/leisure-suit-larry-3-ita) e Faery Tale Adventure II nel restauro italiano di [melchior-fta2](https://github.com/Indr1d-C0ld/faery-tale-adventure-2-ita), con i dati su un CD che il portale inserisce da sé |
 | **Monitor** | CRT in WebGL2 (curvatura, scanline, maschera dei fosfori, bloom, persistenza...) con ripiego su Canvas 2D senza GPU; cornice sempre in 4:3, solo schermo, schermo intero, rumori d'epoca |
 | **Server** | Apache + PHP 8.4 su Balthasar: hard disk compresso (6,5 MB), copia di fabbrica, profili, CMOS, floppy e CD; sito aperto, scritture solo per l'admin (Basic Auth) |
-| **Browser** | Chrome, Edge, Firefox recenti per computer: servono SharedArrayBuffer (la pagina è isolata con COOP/COEP) e l'Origin Private File System. La build è a 32 bit e non chiede memory64; Safari non è stato provato |
-| **Versione** | 0.7.2 (dicembre 2026): in Windows 3.11 il ricompilatore fa circa il 22% di lavoro in più per secondo reale (cache di traduzione conservata fra i cambi di anello); la 0.7.1 ha messo più al sicuro dati e server. Vedi [Versioni](#versioni) |
+| **Browser** | Chrome, Edge, Firefox recenti: servono SharedArrayBuffer (la pagina è isolata con COOP/COEP) e l'Origin Private File System. La build è a 32 bit e non chiede memory64; Safari non è stato provato. Su tablet e telefono lo schermo fa da trackpad e c'è una tastiera a schermo |
+| **Versione** | 0.8.0 (dicembre 2026): usabile su tablet (trackpad e tastiera a schermo), tastiera e dialoghi accessibili, nessun lavoro perso, immagine dell'hard disk da ricaricare. Vedi [Versioni](#versioni) |
 
 ## Immagini
 
@@ -224,7 +224,7 @@ del sito si perdono (*Scarica l'immagine* ne fa una copia).
 |---|---|---|
 | Giocare, configurare, installare Windows, usare HARD DISK | sì, nel proprio browser | sì |
 | Profili personali | nel proprio browser | sul server, per tutti |
-| *Salva l'hard disk sul server* | no | sì |
+| *Pubblica l'hard disk sul server* | no | sì |
 | *Aggiungi un gioco*, modifica e rimozione delle schede | no | sì |
 | Supporti, CMOS sul server | no | sì |
 
@@ -245,10 +245,52 @@ elenchi JSON) passano una alla volta, e un JSON del server danneggiato non viene
 
 Nella barra sopra il monitor: **Rumori** (accensione, ventola, testine dell'hard disk, floppy e CD,
 sintetizzati nel browser e guidati dall'attività reale delle unità), **Solo schermo** (nasconde menu e
-barre di 86Box, lo schermo resta 4:3), **CRT** e **Schermo intero**.
+barre di 86Box, lo schermo resta 4:3), **CRT** e **Schermo intero** (si esce con Esc o Ctrl+Alt+PagGiù;
+dove il browser blocca la tastiera per il PC emulato, tenendo premuto Esc). Su uno schermo piccolo la barra
+va a capo e la macchina parte già in *Solo schermo*, senza cambiare la preferenza salvata.
+
+Un tasto premuto per il PC emulato viene sempre rilasciato, anche se nel frattempo si apre un dialogo
+o si libera il mouse con Ctrl+Fine. I pad vanno ai joystick 1-4 del PC nell'ordine in cui sono collegati;
+uno staccato torna al centro, e una piccola zona morta ferma le leve che non tornano a zero. Se il
+browser sospende l'audio (scheda in secondo piano, cuffie staccate) riparte al primo tocco o tasto, e
+se la GPU perde il contesto WebGL il monitor torna all'immagine di 86Box finché il CRT non riparte.
+*Torna al portale* ricarica la pagina dopo 8 secondi anche se 86Box non risponde più.
+
+![Tablet: la tastiera a schermo sopra il monitor](docs/img/15-tablet.png)
+
+**Tablet e telefoni.** Lo schermo emulato fa da trackpad:
+- un dito che scorre muove il mouse;
+- un tocco è il clic sinistro, un tocco con due dita il destro;
+- tenendo premuto mezzo secondo si trascina.
+
+Con un mouse "tablet" in CONFIGURA il puntatore va dove si tocca. Il pulsante **Tastiera** apre i tasti
+che al tablet mancano: Esc, F1-F10, frecce, Tab, Invio, Canc, Ctrl, Alt e Maiusc, che restano agganciati
+fino al tasto dopo. **ABC** apre la tastiera del sistema: lettere, cifre e simboli arrivano al PC come
+tasti della tastiera italiana (MS-DOS ha `KEYB IT`), accentate comprese
+(`app/js/retro/tocco.js`). Nel portale i pulsanti diventano alti 44 px, e SISTEMA spiega tutto questo.
+
+**Da tastiera.** Le righe dell'esplora-disco e i profili si scorrono con le frecce, Invio apre e Spazio
+seleziona, e il contorno del focus si vede. I dialoghi tengono Tab al loro interno, restituiscono il
+focus alla chiusura e mentre lavorano (copia di un gioco, invio al server) non accettano un secondo clic
+né Esc. Anche le barre di avanzamento sono dialoghi, quindi F1-F10 e Invio non passano al portale sotto.
 
 In HARD DISK si possono trascinare file e cartelle dal computer sull'elenco per copiarli su C:, e
-*Scarica ZIP* scarica una cartella intera, per esempio i salvataggi di un gioco.
+*Scarica ZIP* scarica una cartella intera, per esempio i salvataggi di un gioco. *Carica un'immagine
+(.img)* rimette un hard disk scaricato prima con *Scarica l'immagine*. Deve avere la misura del disco di
+Retro486 e un volume FAT leggibile, e sostituisce quello del browser solo a copia finita.
+
+Il portale non perde lavoro:
+- *Annulla modifiche* chiede conferma;
+- accendendo con modifiche non scritte si sceglie fra Scrivi, Scarta e Annulla;
+- chiudendo la pagina con modifiche aperte il browser chiede conferma;
+- l'editor non si chiude con Esc se il testo è cambiato.
+
+Altri comportamenti:
+- un errore in un pannello si legge in parole, con *Riprova*;
+- un pannello lento non sostituisce quello chiesto dopo;
+- senza server la libreria e i supporti già scaricati restano usabili;
+- un gioco con il CD su un profilo senza lettore propone il profilo giusto;
+- l'admin che esce viene avvisato che il browser ricorda la password fino alla chiusura.
 
 ## L'hard disk C:
 
@@ -294,7 +336,7 @@ scambiarla per la radice.
 **Tornare indietro.** Tre reti di sicurezza, tutte nel pannello HARD DISK:
 
 - *Riscarica dal server* butta le modifiche fatte in questo browser e riprende l'ultimo disco salvato.
-- A ogni *Salva l'hard disk sul server* il server tiene le tre versioni precedenti
+- A ogni *Pubblica l'hard disk sul server* il server tiene le tre versioni precedenti
   (`dati/dischi/c.img.gz.1` … `.3`). Queste copie, come quelle `*.prima-di-*`, si scaricano solo con
   l'account admin: chi visita il sito riceve 401.
 - *Ripristina il disco di fabbrica* riporta il disco di questo browser a com'era appena preparato (solo
@@ -687,7 +729,8 @@ Ogni versione pubblicata ha il suo tag su GitHub (`v0.X.Y`) e un post nel diario
 
 | Versione | Data | Novità |
 |---|---|---|
-| **0.7.2** | 16/12/2026 | Ricompilatore: la cache di traduzione degli indirizzi resta valida quando la CPU passa al ring 3, invece di svuotarsi quasi 2 milioni di volte in 50 secondi. Windows 3.11 esegue circa il 22% di istruzioni in più per secondo reale, mentre la percentuale nella barra di stato scende dall'86% al 77-78% perché la CPU emulata non paga più quelle ricerche (vedi [Fra un blocco e l'altro](#fra-un-blocco-e-laltro-collegamento-dei-blocchi-e-cache-di-traduzione)). Il collegamento diretto fra blocchi è scritto ma spento, perché nel browser non conviene. Oracolo: 0 divergenze; prove d'uso in Windows, FTA2 e Larry 3 |
+| **0.8.0** | 16/12/2026 | Esperienza d'uso. Su tablet e telefoni lo schermo fa da trackpad e c'è una tastiera a schermo (Esc, F1-F10, frecce, modificatori; ABC per la tastiera del sistema, tradotta in tasti italiani); pulsanti da 44 px; solo schermo sugli schermi piccoli. Righe e profili da tastiera, focus visibile, dialoghi in italiano con Tab trattenuto, focus restituito e niente doppi clic; barre di avanzamento che bloccano la tastiera. Conferme prima di perdere modifiche, *Carica un'immagine (.img)*, errori in parole con *Riprova*, pannelli lenti che non sovrascrivono quelli nuovi, libreria e supporti anche senza server, profilo con CD proposto ai giochi su CD. Alla macchina: tasti mai bloccati, pad nell'ordine di collegamento, audio che riparte, CRT che regge la perdita del contesto WebGL, uscita sicura |
+| 0.7.2 | 16/12/2026 | Ricompilatore: la cache di traduzione degli indirizzi resta valida quando la CPU passa al ring 3, invece di svuotarsi quasi 2 milioni di volte in 50 secondi. Windows 3.11 esegue circa il 22% di istruzioni in più per secondo reale, mentre la percentuale nella barra di stato scende dall'86% al 77-78% perché la CPU emulata non paga più quelle ricerche (vedi [Fra un blocco e l'altro](#fra-un-blocco-e-laltro-collegamento-dei-blocchi-e-cache-di-traduzione)). Il collegamento diretto fra blocchi è scritto ma spento, perché nel browser non conviene. Oracolo: 0 divergenze; prove d'uso in Windows, FTA2 e Larry 3 |
 | 0.7.1 | 16/12/2026 | Correzioni minori dall'audit, dati e server: ZIP con controllo di CRC e lunghezze, cartelle vuote e date; driver audio scelti dentro Windows rispettati; FAT con nomi non digitabili, `.`/`..` e dispositivi rifiutati, attributi conservati, directory danneggiate innocue; il disco nel browser senza seconda copia in memoria e protetto da altre schede; 409 quando un altro dispositivo admin ha salvato; scritture del server una alla volta e mai su JSON danneggiati; solo immagini di floppy e CD fra i supporti; cache di Apache e impronta anche su `86Box.mjs`; pubblicazione con controlli e verifica che non scrive |
 | 0.7.0 | 16/12/2026 | Il ricompilatore compila anche i blocchi con chiamate all'interprete: Windows 3.11 dal 59-61% al 69-85%, FTA2 dal 55-58% al 70-83%, Larry 3 sempre al 100%; oracolo esteso e build di profilo (`-DWJIT_PROFILE`). Le copie di sicurezza dell'hard disk sul server si scaricano solo con l'account admin |
 | 0.6.1 | 15/12/2026 | Faery Tale Adventure II in italiano nella Libreria, con i dati su CD; repository pubblico. Correzioni dall'audit: il FAT non perde file se il disco si riempie, nomi con accenti e nomi riservati, download dei CD a flusso con controllo dello spazio, accensione protetta da errori e doppi avvii, la libreria scorre su schermi piccoli, pacchetti dei giochi di serie installabili dalla Libreria, upload del disco controllato sul server |
@@ -721,7 +764,7 @@ Ogni versione pubblicata ha il suo tag su GitHub (`v0.X.Y`) e un post nel diario
 ```
 
 L'emulazione gira tutta nel browser: il server consegna file e conserva le copie di riferimento. La copia
-di lavoro (disco, CMOS, configurazione) sta nello storage del browser; *Salva l'hard disk sul server* la
+di lavoro (disco, CMOS, configurazione) sta nello storage del browser; *Pubblica l'hard disk sul server* la
 comprime e la invia (il server tiene le tre versioni precedenti, che solo l'admin può scaricare).
 
 ## Struttura del repository

@@ -76,7 +76,7 @@ export class MainWindow {
     this.input = new Input(this.emu, this.canvas, {
       onCaptureChange: (c) => {
         this.screen.classList.toggle('captured', c);
-        this.showHint(c ? 'Press Ctrl+End or middle button to release mouse' : '');
+        this.showHint(c ? 'Ctrl+Fine o tasto centrale per liberare il mouse' : '');
         this.updateTitle();
       },
       shouldHandleKeys: (e) => !isDialogOpen() && !document.querySelector('.menu') && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLSelectElement) && !(e.target instanceof HTMLTextAreaElement),
@@ -163,7 +163,7 @@ export class MainWindow {
     if (this.emu.paused) parts.push('PAUSED');
     else parts.push(`${this.speed}%`);
     if (mi) parts.push(`${mi.machine_name} - ${mi.cpu}`);
-    if (this.input && !this.input.absolute && this.input.mouseEnabled) parts.push(this.input.captured ? 'Press Ctrl+End to release mouse' : 'Click to capture mouse');
+    if (this.input && !this.input.absolute && this.input.mouseEnabled) parts.push(this.input.captured ? 'Ctrl+Fine libera il mouse' : 'Clic sullo schermo per usare il mouse');
     document.title = parts.join(' - ');
     this.sbText.textContent = `${this.emu.paused ? 'Paused' : `${this.speed}%`}${mi ? ` · ${mi.machine_name}` : ''}`;
   }
@@ -337,7 +337,7 @@ export class MainWindow {
     this.screen.requestFullscreen?.({ navigationUI: 'hide' }).then(() => {
       // Let Esc and other system keys reach the guest where supported.
       navigator.keyboard?.lock?.().catch(() => {});
-      this.showHint('Press F11 or Ctrl+Alt+PgDn to exit fullscreen');
+      this.showHint(navigator.keyboard?.lock ? 'Per uscire dallo schermo intero: Ctrl+Alt+PagGiù, o tieni premuto Esc' : 'Per uscire dallo schermo intero: Esc o Ctrl+Alt+PagGiù');
     }).catch(() => {});
   }
 
@@ -424,7 +424,7 @@ export class MainWindow {
     await this.syncIni();
     const result = await openSettings({ catalog: this.catalog, ini: this.ini, vm: this.vm, files: this.files.settingsHelper() });
     if (result) {
-      if (await confirm('Do you want to save the settings?\n\nThis will hard reset the emulated machine.', { yes: 'Save', no: 'Cancel' })) {
+      if (await confirm('Salvare le impostazioni? La macchina emulata si riavvia.\n\nIn Retro486 valgono fino allo spegnimento: alla prossima accensione il portale riparte dal profilo. Per tenerle usa CONFIGURA, "Impostazioni avanzate 86Box...", e salva il profilo.', { yes: 'Salva', no: 'Annulla' })) {
         await storage.writeFile(`vms/${this.vm}/86box.cfg`, result.toString());
         this.ini = result;
         this.emu.command('reload_config');

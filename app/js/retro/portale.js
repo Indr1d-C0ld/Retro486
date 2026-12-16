@@ -18,7 +18,7 @@ import { Ini } from '../ini.js';
 import { openSettings } from '../settings.js';
 import * as storage from '../storage.js';
 import { h, dialog, messageBox, confirm, prompt, pickFiles, downloadBlob, progressDialog, formatSize } from '../ui.js';
-import { decode437, encode437, sanitizeName, nomeValido, ATTR } from '../fat.js';
+import { decode437, encode437, sanitizeName, nomeValido, ATTR, openImage } from '../fat.js';
 import * as P from './profili.js';
 import * as S from './server.js';
 import { Disco, preparaAvvio } from './disco.js';
@@ -26,6 +26,7 @@ import { readZip, writeZip } from '../zip.js';
 import { Rumori } from './rumori.js';
 import { adattaWindows, sceltePerHw } from './windows.js';
 import { creaCrt, PARAMS, PRESETS, loadCrtSettings, saveCrtSettings } from './crt.js';
+import { touchPrincipale, attivaTrackpad, creaTastiera } from './tocco.js';
 
 const root = document.getElementById('app');
 const STATO = 'retro486.stato'; // { profilo, media: { a, b, cd }, scheda }
@@ -109,10 +110,19 @@ async function main() {
   const waiting = waitFor(emu, 'state', (s) => Number(s) === State.WAITING || Number(s) === State.ERROR);
   try { await emu.load(); } catch (e) { schermataMessaggio('ERRORE', `86Box non si carica:\n${e?.message || e}`, { errore: true }); return; }
   bar.style.width = '70%';
-  if (emu.state !== State.WAITING && Number(await waiting) === State.ERROR) return;
+  const entro = (pr, ms) => Promise.race([pr, new Promise((r) => setTimeout(() => r(null), ms))]);
+  if (emu.state !== State.WAITING) {
+    const st = await entro(waiting, 60000);
+    if (st === null || Number(st) === State.ERROR) {
+      schermataMessaggio('ERRORE', `86Box non è partito${st === null ? ' entro un minuto' : ''}.\n${(emu.log || []).slice(-6).join('\n')}\n\nRicarica la pagina; se si ripete, prova un altro browser o libera memoria chiudendo altre schede.`, { errore: true, pulsanti: [pulsante('Ricarica', () => location.reload())] });
+      return;
+    }
+  }
   const cat = waitFor(emu, 'catalog');
   emu.command('catalog');
-  app.catalog = new Catalog(await cat);
+  const catalogo = await entro(cat, 30000);
+  if (!catalogo) { schermataMessaggio('ERRORE', '86Box non ha mandato l\'elenco dell\'hardware entro 30 secondi. Ricarica la pagina.', { errore: true, pulsanti: [pulsante('Ricarica', () => location.reload())] }); return; }
+  app.catalog = new Catalog(catalogo);
   bar.style.width = '100%';
 
   // per un ospite i profili salvati sul server valgono come predefiniti; i suoi restano nel browser
@@ -137,23 +147,32 @@ const SCHEDE = [
   ['libreria', 'LIBRERIA', 'F4', 'library'], ['media', 'MEDIA', 'F5', 'floppy'], ['monitor', 'MONITOR', 'F6', 'crt'],
 ];
 
+let orologioTimer = 0;
+let sequenzaPannelli = 0;
+
 function portale() {
   const tabs = h('nav.r-tabs');
   const corpo = h('main.r-body');
   const stato = h('div.r-status');
   const orologio = h('span.r-clock', null, ora());
-  setInterval(() => { orologio.textContent = ora(); }, 15000);
+  clearInterval(orologioTimer);
+  orologioTimer = setInterval(() => { orologio.textContent = ora(); }, 15000);
 
+  // Un pannello lento (HARD DISK che scarica o legge 258 MB) non sostituisce quello chiesto dopo.
   const mostra = async (id) => {
+    const mio = ++sequenzaPannelli;
     app.stato.scheda = id; saveStato();
     tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.id === id));
     corpo.replaceChildren(h('div.r-loading', null, 'Attendere...'));
+    let contenuto;
     try {
-      corpo.replaceChildren(await PANNELLI[id]());
+      contenuto = await PANNELLI[id]();
     } catch (e) {
       console.error(e);
-      corpo.replaceChildren(h('div.r-box.r-err', null, h('div.r-box-title', null, 'ERRORE'), h('pre', null, String(e?.stack || e))));
+      contenuto = h('div.r-box.r-err', null, h('div.r-box-title', null, 'ERRORE'), h('pre', null, messaggioErrore(e)),
+        h('div.r-actions', null, pulsante('Riprova', () => mostra(id))));
     }
+    if (mio === sequenzaPannelli) corpo.replaceChildren(contenuto);
   };
   app.mostra = mostra;
   for (const [id, nome, f, ic] of SCHEDE) tabs.append(h('button', { type: 'button', dataset: { id }, onclick: () => mostra(id) }, pix(ic), h('span.k', null, f), ` ${nome}`));
@@ -161,9 +180,12 @@ function portale() {
   stato.append(
     h('span', null, h('span.k', null, 'F10'), ' Accendi'),
     h('span', null, h('span.k', null, 'F1-F6'), ' Sezioni'),
-    h('span.r-grow', null, app.srv.offline ? 'Server non raggiungibile: modalità locale' : `Server Balthasar collegato · ${app.srv.versione || ''}`),
+    h('span.r-grow', null, app.srv.offline ? 'Server non raggiungibile: modalità locale' : `${app.admin ? 'Server Balthasar collegato' : 'Retro486'} · ${app.srv.versione || ''}`),
     app.srv.offline ? null : app.admin
-      ? h('button.r-mini', { type: 'button', title: 'Torna ospite: le scritture sul server spariscono dal portale', onclick: () => { scriviLocale(RUOLO, 'ospite'); location.reload(); } }, 'ADMIN · Esci')
+      ? h('button.r-mini', { type: 'button', title: 'Torna ospite in questa pagina. Il browser ricorda la password dell\'admin finché non lo chiudi: su un computer condiviso chiudi il browser.', onclick: async () => {
+        await messageBox({ title: 'Retro486', text: 'Il portale torna in modalità ospite. Il browser però ricorda la password dell\'admin finché non lo chiudi: su un computer non tuo chiudi tutte le finestre del browser.' });
+        scriviLocale(RUOLO, 'ospite'); location.reload();
+      } }, 'ADMIN · Esci')
       : h('button.r-mini', { type: 'button', title: 'Accesso dell\'amministratore', onclick: () => { location.href = 'api/accedi.php'; } }, 'Accedi'),
     orologio,
   );
@@ -181,6 +203,7 @@ function portale() {
     if (i >= 0) { e.preventDefault(); mostra(SCHEDE[i][0]); }
     if (e.key === 'F10') { e.preventDefault(); accendi(); }
   };
+  window.onbeforeunload = (e) => { if (app.disco?.modificato && !app.window) { e.preventDefault(); e.returnValue = ''; } };
   mostra(SCHEDE.some(([id]) => id === app.stato.scheda) ? app.stato.scheda : 'sistema');
 }
 
@@ -212,6 +235,7 @@ async function pannelloSistema() {
     h('div.r-banner', null, h('img', { src: 'assets/pixel/banner.png', alt: '', onerror: (e) => e.target.parentNode.remove() })),
     h('div.r-grid', null,
       riquadro(`SISTEMA · ${p.nome}`,
+        touchPrincipale() ? h('p.r-warn', null, 'Dispositivo touch: Retro486 dà il meglio con tastiera e mouse. A PC acceso lo schermo fa da trackpad (tocco = clic, due dita = clic destro, tieni premuto = trascina) e il pulsante "Tastiera" apre i tasti del PC (Esc, F1-F10, frecce...) e la tastiera del tablet per le lettere.') : null,
         tab,
         h('p.r-note', null, p.descrizione || ''),
         h('p', null, 'Velocità nel browser: ', h(`span.r-cost.c${c.livello}`, null, c.testo)),
@@ -280,15 +304,29 @@ async function pannelloConfigura() {
   const form = h('div');
 
   const disegnaElenco = () => {
+    const scegli = (p) => { app.stato.profilo = p.id; saveStato(); disegnaElenco(); disegnaForm(); elenco.querySelector('.r-item.on')?.focus(); };
     elenco.replaceChildren(...app.profili.map((p) => h('div.r-item' + (p.id === app.stato.profilo ? '.on' : ''), {
-      onclick: () => { app.stato.profilo = p.id; saveStato(); disegnaElenco(); disegnaForm(); },
+      tabindex: '0', role: 'option', 'aria-selected': p.id === app.stato.profilo ? 'true' : 'false',
+      onclick: () => scegli(p),
+      onkeydown: (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); scegli(p); }
+        else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); (ev.key === 'ArrowDown' ? ev.target.nextElementSibling : ev.target.previousElementSibling)?.focus(); }
+      },
     }, h('b', null, p.nome), h('small', null, ` ${p.anno || ''} · ${P.mhz(p.hw.cpu_speed)}${p.predefinito ? '' : ' · personale'}`))));
   };
 
   const disegnaForm = () => {
     const p = profilo();
     const hw = { ...p.hw };
-    const m = cat.machine(hw.machine);
+    // Un profilo con una scheda madre che questo 86Box non ha (catalogo cambiato): invece di rompere il
+    // pannello si propone la scheda di serie, e il profilo resta correggibile.
+    if (!cat.machine(hw.machine)) {
+      form.replaceChildren(riquadro(`CONFIGURA · ${p.nome}`,
+        h('p.r-warn', null, `La scheda madre "${hw.machine}" di questo profilo non c'è in questa versione di 86Box.`),
+        h('div.r-actions', null, pulsante('Usa la ASUS VL/I-486SV2GX4', () => { hw.machine = 'vli486sv2g'; p.hw = { ...hw }; disegnaForm(); }))));
+      return;
+    }
+    let extraTemp = null; // impostazioni avanzate non ancora salvate: restano a questo modulo, non al profilo
     const sel = (label, value, options, onchange, extra) => h('label.r-field', null, h('span', null, label),
       h('select', { onchange: (e) => onchange(e.target.value) }, ...options.map(([v, t]) => h('option', { value: v, selected: String(v) === String(value) }, t))), extra);
     const ridisegna = () => { modificato = true; disegnaCampi(); };
@@ -341,6 +379,7 @@ async function pannelloConfigura() {
         app.profili.push(target);
       }
       target.hw = { ...hw };
+      if (extraTemp) target.extra = extraTemp;
       app.stato.profilo = target.id; saveStato();
       await salvaProfiliServer();
       disegnaElenco(); disegnaForm();
@@ -352,7 +391,7 @@ async function pannelloConfigura() {
       if (!res) return;
       const nuovo = P.profiloDaCfg(cat, { ...p, hw }, res.toString());
       Object.assign(hw, nuovo.hw);
-      p._extraTemp = nuovo.extra;
+      extraTemp = nuovo.extra;
       modificato = true;
       disegnaCampi();
       messageBox({ title: 'Retro486', text: 'Impostazioni avanzate applicate al profilo. Salvalo per conservarle.' });
@@ -362,7 +401,7 @@ async function pannelloConfigura() {
       h('p.r-note', null, p.descrizione || ''),
       campi,
       h('div.r-actions', null,
-        pulsante(p.predefinito ? 'Salva come profilo personale' : 'Salva', async () => { if (p._extraTemp) { p.extra = p._extraTemp; delete p._extraTemp; } await salva(false); }),
+        pulsante(p.predefinito ? 'Salva come profilo personale' : 'Salva', () => salva(false)),
         pulsante('Duplica', () => salva(true)),
         pulsante('Impostazioni avanzate 86Box...', avanzate),
         p.predefinito ? null : pulsante('Elimina', async () => {
@@ -373,7 +412,7 @@ async function pannelloConfigura() {
         }, '.r-danger'),
         pulsante([pix('power'), 'Accendi con questa configurazione'], async () => {
           if (modificato && !(await confirm('Le modifiche non salvate valgono solo per questa accensione. Accendere?', { title: 'Retro486', yes: 'Accendi', no: 'Annulla' }))) return;
-          accendi({ hwTemp: modificato ? { ...p, hw: { ...hw }, extra: p._extraTemp ?? p.extra } : null });
+          accendi({ hwTemp: modificato ? { ...p, hw: { ...hw }, extra: extraTemp ?? p.extra } : null });
         }, '.r-big'))));
   };
 
@@ -383,7 +422,7 @@ async function pannelloConfigura() {
 }
 
 async function salvaProfiliServer() {
-  const personali = app.profili.filter((p) => !p.predefinito).map(({ _extraTemp, ...p }) => p);
+  const personali = app.profili.filter((p) => !p.predefinito);
   if (!app.admin) { scriviLocale(PROFILI_LOCALI, personali); return; }
   try { await S.salvaProfili(personali); } catch (e) {
     messageBox({ title: 'Retro486', kind: 'warning', text: e.conflitto ? `Profilo non salvato sul server: ${e.message}` : `Profilo salvato solo in questa pagina: ${messaggioErrore(e)}` });
@@ -409,7 +448,12 @@ async function assicuraDisco() {
   const pd = progressDialog('Hard disk C:', `Scarico l'hard disk dal server (${formatSize(d.byte)})...`);
   try {
     await S.scaricaDisco(d, (done, tot, fase) => pd.update(tot ? done / tot : 0, fase === 'scarico' ? `Scarico dal server: ${formatSize(done)} di ${formatSize(tot)} (compresso)` : `Scrivo nello storage del browser: ${formatSize(done)}`));
-  } finally { pd.close(); }
+  } catch (e) {
+    pd.close();
+    await messageBox({ title: 'Hard disk C:', kind: 'error', text: `Download dell'hard disk non riuscito: ${messaggioErrore(e)}` });
+    return false;
+  }
+  pd.close();
   return true;
 }
 
@@ -437,10 +481,18 @@ async function pannelloDisco() {
     const righe = [];
     if (cwd !== '\\') righe.push({ name: '..', isDir: true, su: true });
     righe.push(...voci);
-    lista.replaceChildren(...righe.map((e) => {
-      const el = h('div.r-file' + (e.isDir ? '.dir' : '') + (selezione === e.name ? '.on' : ''), {
-        onclick: () => { selezione = e.name; aggiorna(); mostraAnteprima(e); },
-        ondblclick: () => apri(e),
+    const testa = h('div.r-file.r-file-head', { role: 'row' }, h('span.n', null, 'NOME'), h('span.s', null, 'BYTE'), h('span.d', null, 'DATA'), h('span.a', null, 'ATTR'));
+    lista.replaceChildren(testa, ...righe.map((e) => {
+      // la riga ".." apre la cartella sopra, non si seleziona (niente Rinomina o Elimina sul genitore)
+      const el = h('div.r-file' + (e.isDir ? '.dir' : '') + (selezione === e.name && !e.su ? '.on' : ''), {
+        tabindex: '0', role: 'row',
+        onclick: () => { if (e.su) return apri(e); selezione = e.name; aggiorna(); mostraAnteprima(e); lista.querySelector('.r-file.on')?.focus(); },
+        ondblclick: () => { if (!e.su) apri(e); },
+        onkeydown: (ev) => {
+          if (ev.key === 'Enter') { ev.preventDefault(); apri(e); }
+          else if (ev.key === ' ' && !e.su) { ev.preventDefault(); selezione = e.name; aggiorna(); mostraAnteprima(e); lista.querySelector('.r-file.on')?.focus(); }
+          else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); (ev.key === 'ArrowDown' ? el.nextElementSibling : el.previousElementSibling)?.focus(); }
+        },
       },
       h('span.n', null, pix(e.su ? 'folder' : e.isDir ? 'folder' : /\.(EXE|COM|BAT)$/i.test(e.name) ? 'exe' : 'file', 'r-pix-s'), e.name),
       h('span.s', null, e.isDir ? (e.su ? '' : '<DIR>') : e.size.toLocaleString('it-IT')),
@@ -473,7 +525,8 @@ async function pannelloDisco() {
     const prima = decode437(v.readFile(path)).replace(/\r\n/g, '\n').replace(/\x1a$/, '');
     const ta = h('textarea.r-editor', { spellcheck: 'false' }, prima);
     const ok = await dialog({ title: `EDIT · C:${path}`, className: 'r-dialog', width: 'min(900px, 96vw)', body: [ta],
-      buttons: [{ label: 'Salva', value: true, default: true }, { label: 'Annulla', value: false }] });
+      buttons: [{ label: 'Salva', value: true, default: true }, { label: 'Annulla', value: false }],
+      primaDiChiudere: async () => ta.value === prima || confirm('Chiudere senza salvare le modifiche al file?', { title: 'EDIT', yes: 'Chiudi', no: 'Continua a modificare' }) });
     if (!ok || ta.value === prima) return; // niente modifiche: il file resta identico, byte per byte
     v.writeFile(path, encode437(ta.value.replace(/\n/g, '\r\n')), { attr: v.lookup(path).attr });
     aggiorna();
@@ -492,11 +545,12 @@ async function pannelloDisco() {
         document.body.append(input); input.click(); setTimeout(() => input.remove(), 60000);
       }),
       pulsante('Nuova cartella', async () => {
-        const n = await prompt('Nome della cartella (8.3):', '', { title: 'MD', validate: (x) => { try { sanitizeName(x); return x && /^[^.]{1,8}(\.[^.]{0,3})?$/.test(x) ? null : 'Massimo 8 caratteri + 3 di estensione'; } catch (er) { return er.message; } } });
+        const n = await prompt('Nome della cartella (8.3):', '', { title: 'MD', validate: (x) => (nomeValido(x) ? null : 'Nome DOS: fino a 8 caratteri (lettere, cifre, _ - ! # $ % & ( ) @ ^ ~), più 3 di estensione; niente CON, NUL, COM1...') });
         if (!n) return;
         try { v.mkdir(join(cwd, n)); } catch (er) { messageBox({ title: 'MD', kind: 'warning', text: er.message }); }
         aggiorna();
       }),
+      e && e.isDir ? pulsante('Apri', () => apri(e)) : null,
       e && !e.isDir && e.size < 256 * 1024 && eTesto(e.name, v.readFile(join(cwd, selezione))) ? pulsante('Modifica', () => modifica(join(cwd, selezione))) : null,
       e && !e.isDir ? pulsante('Scarica', () => downloadBlob(new Blob([v.readFile(join(cwd, selezione))]), selezione)) : null,
       (e && e.isDir) || (!e && cwd !== '\\') ? pulsante('Scarica ZIP', () => {
@@ -509,22 +563,29 @@ async function pannelloDisco() {
         downloadBlob(writeZip(file), `${nome}.zip`);
       }) : null,
       e ? pulsante('Rinomina', async () => {
-        const n = await prompt('Nuovo nome:', selezione, { title: 'REN' });
+        const n = await prompt('Nuovo nome:', selezione, { title: 'REN', validate: (x) => (nomeValido(x) ? null : 'Nome DOS: fino a 8 caratteri più 3 di estensione; niente spazi, ".", ".." o nomi come CON e NUL') });
         if (!n) return;
         try { v.rename(join(cwd, selezione), n); selezione = n.toUpperCase(); } catch (er) { messageBox({ title: 'REN', kind: 'warning', text: er.message }); }
         aggiorna();
       }) : null,
       e ? pulsante('Elimina', async () => {
         if (!(await confirm(`Eliminare ${e.isDir ? 'la cartella (con tutto il contenuto)' : 'il file'} C:${join(cwd, selezione)}?`, { title: 'DEL', yes: 'Elimina', no: 'Annulla' }))) return;
-        v.remove(join(cwd, selezione), { recursive: true }); selezione = null; anteprima.replaceChildren(); aggiorna();
+        try { v.remove(join(cwd, selezione), { recursive: true }); } catch (er) { messageBox({ title: 'DEL', kind: 'warning', text: er.message }); }
+        selezione = null; anteprima.replaceChildren(); aggiorna();
       }, '.r-danger') : null,
       h('span.r-grow'),
       pulsante('Salva modifiche sul disco', async () => {
-        const n = await disco.salva();
+        const pd = progressDialog('Hard disk C:', 'Scrivo le modifiche...');
+        let n;
+        try { n = await disco.salva(); } catch (er) { pd.close(); messageBox({ title: 'Retro486', kind: 'error', text: `Modifiche non scritte: ${messaggioErrore(er)}` }); return; }
+        pd.close();
         messageBox({ title: 'Retro486', text: n ? `Hard disk aggiornato (${n} blocchi da 64 KB).` : 'Nessuna modifica da salvare.' });
         aggiorna();
       }, disco.modificato ? '.r-big' : ''),
-      pulsante('Annulla modifiche', async () => { app.disco = await Disco.apri(); app.mostra('disco'); }),
+      pulsante('Annulla modifiche', async () => {
+        if (disco.modificato && !(await confirm('Buttare tutte le modifiche non ancora scritte sul disco?', { title: 'Retro486', yes: 'Butta', no: 'Tienile' }))) return;
+        app.disco = await Disco.apri(); app.mostra('disco');
+      }),
     ].filter(Boolean));
   };
 
@@ -587,16 +648,15 @@ async function pannelloDisco() {
   aggiorna();
   const info = S.infoLocale();
   return h('div.r-grid.r-grid-disk', null,
-    riquadro('HARD DISK C:', intestazione,
-      h('div.r-file.r-file-head', null, h('span.n', null, 'NOME'), h('span.s', null, 'BYTE'), h('span.d', null, 'DATA'), h('span.a', null, 'ATTR')),
-      lista, piede, azioni),
+    riquadro('HARD DISK C:', intestazione, lista, piede, azioni),
     h('div', null, anteprima,
       riquadro(app.admin ? 'SERVER' : 'IL TUO DISCO',
         h('p.r-note', null, !app.admin
           ? 'Questo hard disk è tuo: giochi, salvataggi e file restano in questo browser e nessun altro li vede. Se cancelli i dati del sito li perdi: per tenerne una copia usa "Scarica l\'immagine".'
-          : info?.modificato ? 'La copia in questo browser ha modifiche che il server non ha.' : 'La copia in questo browser è allineata al server.'),
+          : `${info?.modificato ? 'La copia in questo browser ha modifiche che il server non ha.' : 'La copia in questo browser è allineata al server.'} Il disco salvato sul server è quello che scaricano tutti i nuovi visitatori.`),
         h('div.r-actions', null,
-          !app.admin ? null : pulsante([pix('save'), 'Salva l\'hard disk sul server'], async () => {
+          !app.admin ? null : pulsante([pix('save'), 'Pubblica l\'hard disk sul server'], async () => {
+            if (!(await confirm('Pubblicare questo hard disk sul server? Diventa il disco di partenza di tutti i nuovi visitatori (chi ha già il suo non lo riceve). Il disco di prima resta fra le copie di sicurezza.', { title: 'Retro486', yes: 'Pubblica', no: 'Annulla' }))) return;
             if (app.disco?.modificato && !(await confirm('Ci sono modifiche non ancora scritte sul disco: salvarle prima?', { title: 'Retro486', yes: 'Sì', no: 'No' }))) return;
             if (app.disco?.modificato) await app.disco.salva();
             const invia = async (forza) => {
@@ -633,7 +693,39 @@ async function pannelloDisco() {
             catch (er) { pd.close(); messageBox({ title: 'Retro486', kind: 'error', text: er.message }); return; }
             pd.close(); app.disco = null; app.mostra('disco');
           }, '.r-danger') : null,
-          pulsante('Scarica l\'immagine (.img)', async () => downloadBlob(await storage.getFile(S.hddRel()), 'retro486-c.img'))))));
+          pulsante('Scarica l\'immagine (.img)', async () => downloadBlob(await storage.getFile(S.hddRel()), 'retro486-c.img')),
+          pulsante('Carica un\'immagine (.img)...', caricaImmagine)))));
+}
+
+// Rimette un hard disk scaricato prima con "Scarica l'immagine": deve avere la stessa misura del disco
+// (la geometria della macchina è fissa) e un volume FAT leggibile; sostituisce il disco solo a fine copia.
+async function caricaImmagine() {
+  const [f] = await pickFiles({ accept: '.img,.ima,application/octet-stream' });
+  if (!f) return;
+  let attesa = (app.srv.dischi || []).find((x) => x.nome === 'c')?.byte || null;
+  try { attesa = (await storage.getFile(S.hddRel())).size || attesa; } catch (e) { /* nessun disco locale */ }
+  if (attesa && f.size !== attesa) return messageBox({ title: 'Hard disk C:', kind: 'warning', text: `${f.name} misura ${formatSize(f.size)}, l'hard disk di Retro486 ${formatSize(attesa)}: non è un'immagine di questo disco.` });
+  try {
+    const testa = new Uint8Array(await f.slice(0, 4 << 20).arrayBuffer());
+    const v = openImage(testa);
+    if (!v.list('\\').length) throw new Error('il disco è vuoto');
+  } catch (e) {
+    return messageBox({ title: 'Hard disk C:', kind: 'warning', text: `${f.name} non contiene un hard disk leggibile: ${e.message}` });
+  }
+  if (app.disco?.modificato && !(await confirm('L\'esplora-disco ha modifiche non scritte: andranno perse. Continuare?', { title: 'Hard disk C:', yes: 'Continua', no: 'Annulla' }))) return;
+  if (!(await confirm(`Sostituire l'hard disk di questo browser con ${f.name}? Quello attuale si perde (scaricane prima una copia se ti serve).`, { title: 'Hard disk C:', yes: 'Sostituisci', no: 'Annulla' }))) return;
+  const pd = progressDialog('Hard disk C:', 'Copio l\'immagine nello storage del browser...');
+  try {
+    await storage.writeStream(S.hddRel(), f.stream(), f.size, (fatti, tot) => pd.update(tot ? fatti / tot : 0, `Copio: ${formatSize(fatti)} di ${formatSize(tot)}`));
+  } catch (e) {
+    pd.close();
+    return messageBox({ title: 'Hard disk C:', kind: 'error', text: `Copia non riuscita, il disco di prima resta: ${messaggioErrore(e)}` });
+  }
+  pd.close();
+  S.segnaModificato();
+  app.disco = null;
+  await messageBox({ title: 'Hard disk C:', text: `Hard disk sostituito con ${f.name}.` });
+  app.mostra('disco');
 }
 
 function hexdump(b) {
@@ -818,7 +910,7 @@ async function schedaGioco(voce = null) {
   const editore = campo(voce?.editore, { maxLength: 60 });
   const anno = h('input', { type: 'number', min: 1975, max: 2100, value: voce?.anno ?? '' });
   const genere = campo(voce?.genere, { maxLength: 40 });
-  const cartella = campo(voce ? voce.cartella.replace(/^C:\\GIOCHI\\/i, '') : '', { maxLength: 8, style: { textTransform: 'uppercase' }, disabled: !nuovo });
+  const cartella = campo(voce ? voce.cartella.replace(/^C:\\GIOCHI\\/i, '') : '', { maxLength: nuovo ? 8 : 80, style: { textTransform: 'uppercase' }, disabled: !nuovo });
   const avvio = h('select');
   const argomenti = campo(voce ? voce.avvio.split(' ').slice(1).join(' ') : '', { maxLength: 60, placeholder: '(facoltativi)' });
   const profiloSel = h('select', null, h('option', { value: '' }, '(quello selezionato)'), ...app.profili.map((p) => h('option', { value: p.id, selected: voce?.profilo === p.id }, p.nome)));
@@ -829,11 +921,17 @@ async function schedaGioco(voce = null) {
 
   const eseguibili = () => {
     let nomi = [];
-    if (zip) nomi = Object.keys(albero83(zip.file)).filter((n) => !n.includes('\\'));
+    // programmi in cima alla cartella e, se non ce ne sono, anche un livello sotto (GIOCO\\BIN\\GIOCO.EXE)
+    if (zip) {
+      const tutti = Object.entries(albero83(zip.file)).filter(([, e]) => !e.dir).map(([n]) => n);
+      nomi = tutti.filter((n) => !n.includes('\\'));
+      if (!nomi.some((n) => /\.(EXE|COM|BAT)$/.test(n))) nomi = tutti.filter((n) => n.split('\\').length === 2);
+    }
     else { const d = `\\GIOCHI\\${cartella.value.toUpperCase()}`; if (cartella.value && v.exists(d)) nomi = v.list(d).filter((e) => !e.isDir).map((e) => e.name); }
     nomi = nomi.filter((n) => /\.(EXE|COM|BAT)$/.test(n));
+    const ultimo = (n) => n.split('\\').pop();
     const peso = (n) => (/^(SETUP|INSTALL|CONFIG|SETSOUND|SOUND|README|UNINSTAL)/.test(n) ? 2 : /\.BAT$/.test(n) ? 1 : 0);
-    nomi.sort((a, b) => peso(a) - peso(b) || a.localeCompare(b));
+    nomi.sort((a, b) => peso(ultimo(a)) - peso(ultimo(b)) || a.localeCompare(b));
     const attuale = voce?.avvio.split(' ')[0] || avvio.value;
     avvio.replaceChildren(...nomi.map((n) => h('option', { value: n, selected: n === attuale }, n)));
   };
@@ -854,7 +952,7 @@ async function schedaGioco(voce = null) {
       const byte = file.reduce((a, e) => a + e.size, 0);
       statoZip.textContent = `${f.name}: ${file.filter((e) => !e.dir).length} file, ${formatSize(byte)} (liberi su C: ${formatSize(v.freeBytes)})`;
       const base = f.name.replace(/\.zip$/i, '');
-      if (!cartella.value) cartella.value = sanitizeName(base).split('.')[0];
+      if (!cartella.value) cartella.value = base.toUpperCase().normalize('NFD').replace(/[^A-Z0-9_-]/g, '').slice(0, 8) || 'GIOCO';
       if (!titolo.value) titolo.value = base.replace(/[_.]+/g, ' ');
       errore.textContent = '';
       eseguibili();
@@ -873,8 +971,12 @@ async function schedaGioco(voce = null) {
     errore.textContent = '';
     const dir = cartella.value.toUpperCase();
     if (!titolo.value.trim()) { errore.textContent = 'Manca il titolo'; return false; }
-    if (!/^[A-Z0-9_-]{1,8}$/.test(dir)) { errore.textContent = 'Cartella: da 1 a 8 lettere, cifre, _ o -'; return false; }
-    const percorso = `\\GIOCHI\\${dir}`;
+    if (nuovo && !/^[A-Z0-9_-]{1,8}$/.test(dir)) { errore.textContent = 'Cartella: da 1 a 8 lettere, cifre, _ o -'; return false; }
+    // una scheda esistente tiene la sua cartella (anche una sottocartella, C:\\GIOCHI\\GIOCO\\BIN)
+    const percorso = nuovo ? `\\GIOCHI\\${dir}` : voce.cartella.replace(/^C:/i, '');
+    // un programma in una sottocartella: la voce parte da lì (CD BIN, poi GIOCO.EXE)
+    const sotto = nuovo && avvio.value.includes('\\') ? `\\${avvio.value.split('\\')[0]}` : '';
+    const programma = avvio.value.split('\\').pop();
     if (nuovo && zip && !copiato && v.exists(percorso)) { errore.textContent = `C:${percorso} esiste già: scegli un altro nome di cartella`; return false; }
     if (nuovo && !zip && !v.exists(percorso)) { errore.textContent = `C:${percorso} non esiste: scegli un archivio ZIP o una cartella presente`; return false; }
     if (!avvio.value) { errore.textContent = 'Nessun programma (.EXE, .COM, .BAT) nella cartella del gioco'; return false; }
@@ -906,7 +1008,7 @@ async function schedaGioco(voce = null) {
     }
     const primaX = voce ? { ...voce } : null; // per tornare indietro se il server rifiuta la modifica
     Object.assign(x, { titolo: titolo.value.trim(), sottotitolo: sottotitolo.value.trim(), editore: editore.value.trim(), genere: genere.value.trim(),
-      anno: Number(anno.value) || undefined, cartella: `C:${percorso}`, avvio: `${avvio.value}${argomenti.value.trim() ? ` ${argomenti.value.trim()}` : ''}`,
+      anno: Number(anno.value) || undefined, cartella: `C:${percorso}${sotto}`, avvio: `${programma}${argomenti.value.trim() ? ` ${argomenti.value.trim()}` : ''}`,
       profilo: profiloSel.value || undefined, note: note.value.trim() });
     for (const k of Object.keys(x)) if (x[k] === '' || x[k] === undefined) delete x[k];
     try {
@@ -970,16 +1072,24 @@ async function pannelloMedia() {
   const unita = [['a', 'Floppy A:', /floppy/], ['b', 'Floppy B:', /floppy/], ['cd', 'CD-ROM D:', /cdrom/]];
   const box = h('div.r-grid');
   const elenco = h('div.r-files.r-media');
+  const tabella = h('table.r-spec');
+  const nome = (f) => (f ? (media.find((m) => m.file === f)?.nome || `${f} (non più sul server: all'accensione resta vuoto)`) : '(vuoto)');
   const disegna = () => {
     elenco.replaceChildren(...media.map((m) => h('div.r-file', null,
       h('span.n', null, m.nome), h('span.s', null, formatSize(m.byte)), h('span.d', null, m.tipo === 'cdrom' ? 'CD' : 'FLOPPY'),
       h('span.a', null, ...unita.filter(([, , re]) => re.test(m.tipo)).filter(([k]) => k !== 'b' || p.hw.fdd_b !== 'none').filter(([k]) => k !== 'cd' || p.hw.cdrom)
-        .map(([k, n]) => h('button.r-mini' + (st[k] === m.file ? '.on' : ''), { type: 'button', onclick: () => { st[k] = st[k] === m.file ? null : m.file; saveStato(); disegna(); } }, n.split(' ')[1]))))));
+        .map(([k, n]) => h('button.r-mini' + (st[k] === m.file ? '.on' : ''), { type: 'button', 'aria-pressed': st[k] === m.file ? 'true' : 'false', onclick: () => {
+          st[k] = st[k] === m.file ? null : m.file;
+          // la stessa immagine in A: e B: la aprirebbero due unità insieme
+          if (st[k] && (k === 'a' || k === 'b')) { const altra = k === 'a' ? 'b' : 'a'; if (st[altra] === m.file) st[altra] = null; }
+          saveStato(); disegna();
+        } }, n.split(' ')[1]))))));
+    tabella.replaceChildren(...unita.map(([k, n]) => h('tr', null, h('th', null, n), h('td', null, nome(st[k])))));
   };
   disegna();
   box.append(
     riquadro('SUPPORTI SUL SERVER', h('p.r-note', null, 'Scegli cosa inserire nelle unità all\'accensione. A macchina accesa si cambiano dal menu Media.'), elenco),
-    riquadro('UNITA\'', h('table.r-spec', null, ...unita.map(([k, n]) => h('tr', null, h('th', null, n), h('td', null, st[k] || '(vuoto)')))),
+    riquadro('UNITA\'', tabella,
       h('p.r-note', null, 'Floppy di MS-DOS 6.22: per reinstallare il sistema o usare FDISK e FORMAT. Windows 3.11: l\'ISO va inserito nel CD-ROM, poi D:\\SETUP da DOS.'),
       h('div.r-actions', null, pulsante('Svuota tutte', () => { app.stato.media = {}; saveStato(); app.mostra('media'); }))));
   return box;
@@ -996,21 +1106,22 @@ async function pannelloMonitor() {
   const vista = h('div.r-crt-preview.r-monitor-frame', null, crt.ok ? crt.canvas : h('div.r-crt-wrap', null, prova, h('div.crt-css')));
   const draw = () => { crt.set(app.crt); crt.draw(); };
   let raf = 0;
-  const loop = () => { draw(); raf = requestAnimationFrame(loop); if (!vista.isConnected) cancelAnimationFrame(raf); };
+  const loop = () => { if (!vista.isConnected) { crt.distruggi?.(); return; } draw(); raf = requestAnimationFrame(loop); };
   setTimeout(loop, 0);
 
   const sliders = h('div.r-fields');
   const gruppi = {};
+  // "Personalizzato" c'è sempre (non sceglibile): dopo una regolazione il menu lo mostra, e scegliere di
+  // nuovo il modello di prima è un cambio vero
+  const presets = h('select', { 'aria-label': 'Modello di monitor', onchange: (e) => { app.crt = { preset: e.target.value, ...PRESETS.vga14, ...PRESETS[e.target.value] }; saveCrtSettings(app.crt); app.mostra('monitor'); } },
+    ...Object.entries(PRESETS).map(([id, p]) => h('option', { value: id, selected: s.preset === id }, p.nome)),
+    h('option', { value: 'personale', selected: s.preset === 'personale', disabled: true }, 'Personalizzato'));
   for (const [k, label, min, max, step, g] of PARAMS) {
     const val = h('span.r-val', null, String(s[k]));
-    const inp = h('input', { type: 'range', min, max, step, value: s[k], oninput: (e) => { app.crt[k] = Number(e.target.value); app.crt.preset = 'personale'; val.textContent = e.target.value; saveCrtSettings(app.crt); } });
+    const inp = h('input', { type: 'range', min, max, step, value: s[k], 'aria-label': label, oninput: (e) => { app.crt[k] = Number(e.target.value); app.crt.preset = 'personale'; presets.value = 'personale'; val.textContent = e.target.value; saveCrtSettings(app.crt); } });
     (gruppi[g] ||= []).push(h('label.r-field', null, h('span', null, label), inp, val));
   }
   for (const [g, els] of Object.entries(gruppi)) sliders.append(h('div.r-group', null, g.toUpperCase()), ...els);
-
-  const presets = h('select', { onchange: (e) => { app.crt = { preset: e.target.value, ...PRESETS.vga14, ...PRESETS[e.target.value] }; saveCrtSettings(app.crt); app.mostra('monitor'); } },
-    ...Object.entries(PRESETS).map(([id, p]) => h('option', { value: id, selected: s.preset === id }, p.nome)),
-    s.preset === 'personale' ? h('option', { value: 'personale', selected: true, disabled: true }, 'Personalizzato') : null);
 
   return h('div.r-grid', null,
     riquadro('MONITOR CRT', h('label.r-field', null, h('span', null, 'Modello'), presets), vista,
@@ -1080,7 +1191,12 @@ async function accendiDavvero({ voce = null, hwTemp = null } = {}) {
   const titolo = `${p.nome}\n${voce ? `Avvio di ${voce.titolo}` : 'Avvio di MS-DOS'}...`;
   schermataMessaggio('ACCENSIONE', titolo, { barra: true });
   avanzamento(null, 0.05);
-  if (app.disco?.modificato && await confirm('L\'esplora-disco ha modifiche non salvate. Scriverle sul disco prima di accendere?', { title: 'Retro486', yes: 'Scrivi', no: 'Scarta' })) await app.disco.salva();
+  if (app.disco?.modificato) {
+    const scelta = await messageBox({ title: 'Retro486', kind: 'question', text: 'L\'esplora-disco ha modifiche non ancora scritte sull\'hard disk. Scriverle prima di accendere?',
+      buttons: [{ label: 'Scrivi', value: 'scrivi', default: true }, { label: 'Scarta', value: 'scarta' }, { label: 'Annulla', value: 'annulla' }] });
+    if (scelta === 'scrivi') await app.disco.salva();
+    else if (scelta !== 'scarta') { accensioneInCorso = false; portale(); return; }
+  }
   app.disco = null;
   await preparaAvvio({ voce, profilo: p });
   S.segnaModificato(); // da qui scrive la macchina: la copia locale non si può più dire allineata al server
@@ -1091,8 +1207,13 @@ async function accendiDavvero({ voce = null, hwTemp = null } = {}) {
   // supporti; un gioco della libreria con un CD suo (voce.cd) lo inserisce da sé nel lettore
   const media = { ...(app.stato.media || {}) };
   if (voce?.cd) {
-    if (!p.hw.cdrom) await messageBox({ title: 'Retro486', kind: 'warning', text: `${voce.titolo} legge i dati dal CD, ma il profilo "${p.nome}" non ha il lettore CD-ROM.` });
-    else if (!(app.srv.media || []).some((x) => x.file === voce.cd)) await messageBox({ title: 'Retro486', kind: 'warning', text: `Il CD di ${voce.titolo} (${voce.cd}) non è sul server.` });
+    if (!p.hw.cdrom) {
+      const conCd = [app.profili.find((x) => x.id === voce.profilo), ...app.profili].find((x) => x?.hw?.cdrom);
+      const scelta = await messageBox({ title: 'Retro486', kind: 'warning', text: `${voce.titolo} legge i dati dal CD, ma il profilo "${p.nome}" non ha il lettore CD-ROM: senza CD il gioco non parte.`,
+        buttons: [conCd ? { label: `Avvia con "${conCd.nome}"`, value: 'cambia', default: true } : null, { label: 'Avvia lo stesso', value: 'avvia' }, { label: 'Annulla', value: 'annulla', default: !conCd }].filter(Boolean) });
+      if (scelta === 'cambia') { app.stato.profilo = conCd.id; saveStato(); accensioneInCorso = false; return accendi({ voce }); }
+      if (scelta !== 'avvia') { accensioneInCorso = false; portale(); return; }
+    } else if (!(app.srv.media || []).some((x) => x.file === voce.cd)) await messageBox({ title: 'Retro486', kind: 'warning', text: `Il CD di ${voce.titolo} (${voce.cd}) non è ${app.srv.offline ? 'raggiungibile: il server non risponde e questo browser non lo ha ancora scaricato' : 'sul server'}.` });
     else media.cd = voce.cd;
   }
   const m = (k) => (app.srv.media || []).find((x) => x.file === media[k]);
@@ -1134,6 +1255,7 @@ async function accendiDavvero({ voce = null, hwTemp = null } = {}) {
 function macchina(p, voce) {
   document.onkeydown = null;
   let rumori = null;
+  let tastiera = null;
   const host = h('div.r-machine-host');
   // dopo un clic su una casella o un pulsante della barra la tastiera torna al PC emulato
   const alPc = () => app.window?.canvas?.focus();
@@ -1144,21 +1266,31 @@ function macchina(p, voce) {
     h('label.r-check', { title: 'Ventola, hard disk, floppy e CD-ROM' }, h('input', { type: 'checkbox', checked: !!app.stato.rumori, onchange: (e) => { app.stato.rumori = e.target.checked; saveStato(); rumori.imposta({ attivo: e.target.checked }); } }), ' Rumori'),
     h('label.r-check', { title: 'Nasconde menu e barre di 86Box: resta solo lo schermo' }, h('input', { type: 'checkbox', checked: !!app.stato.soloSchermo, onchange: (e) => { app.stato.soloSchermo = e.target.checked; saveStato(); host.classList.toggle('solo', e.target.checked); } }), ' Solo schermo'),
     h('label.r-check', null, h('input', { type: 'checkbox', checked: app.crt.enabled !== false, onchange: (e) => { app.crt.enabled = e.target.checked; saveCrtSettings(app.crt); applicaCrt(); } }), ' CRT'),
+    touchPrincipale() ? pulsante('Tastiera', () => tastiera?.mostra(!tastiera.visibile)) : null,
     pulsante('Schermo intero', () => { app.window.fullscreen(); alPc(); }),
     pulsante('Torna al portale', async () => {
-      if (await confirm('Spegnere il PC e tornare al portale? Il disco resta come lo ha lasciato MS-DOS: meglio uscire dai programmi prima.', { title: 'Retro486', yes: 'Spegni', no: 'Annulla' })) app.emu.command('power_off');
+      if (!(await confirm('Spegnere il PC e tornare al portale? Il disco resta come lo ha lasciato MS-DOS: meglio uscire dai programmi prima.', { title: 'Retro486', yes: 'Spegni', no: 'Annulla' }))) return;
+      app.emu.command('power_off');
+      // se 86Box non risponde (bloccato) la pagina si ricarica comunque
+      setTimeout(() => { location.href = location.pathname; }, 8000);
     }));
   const bezel = h('div.r-bezel.r-monitor-frame', null, host);
   // il monitor resta 4:3 qualunque sia la finestra: il palco lo centra e gli dà la misura (vedi .r-stage)
   const palco = h('div.r-stage', null, bezel);
-  root.replaceChildren(h('div.r-machine', null, barra, palco));
+  tastiera = touchPrincipale() ? creaTastiera(app.emu) : null;
+  root.replaceChildren(h('div.r-machine', null, barra, palco, tastiera?.el));
 
   const win = new MainWindow({
     root: host, emu: app.emu, vm: P.VM, catalog: app.catalog,
     onExit: () => { location.href = location.pathname; },
   });
   app.window = win;
-  host.classList.toggle('solo', !!app.stato.soloSchermo);
+  // su uno schermo piccolo (telefono, tablet in verticale) menu e barre di 86Box toglierebbero spazio
+  // al monitor: solo schermo per questa accensione, senza cambiare la preferenza salvata
+  const piccolo = Math.min(innerWidth, innerHeight) < 600;
+  host.classList.toggle('solo', !!app.stato.soloSchermo || piccolo);
+  if (piccolo && !app.stato.soloSchermo) barra.querySelector('label[title^="Nasconde"] input').checked = true;
+  if (touchPrincipale()) attivaTrackpad(win, app.emu);
   rumori = new Rumori(app.emu, win, { volume: app.stato.rumoriVolume ?? 0.5 });
   if (app.stato.rumori) rumori.accendi();
 
@@ -1192,6 +1324,7 @@ function macchina(p, voce) {
   new ResizeObserver(posiziona).observe(win.canvas);
   new ResizeObserver(posiziona).observe(win.screen);
   app.emu.addEventListener('frame', () => { if (!crt.canvas.hidden) crt.draw(); });
+  crt.onCambio = applicaCrt;
   applicaCrt();
 
   win.reloadIni().then(() => {

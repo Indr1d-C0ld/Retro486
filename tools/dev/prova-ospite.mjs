@@ -40,7 +40,7 @@ try {
   verifica('ospite: ruolo', (await js('retro486.admin')) === false);
   verifica('ospite: "Accedi" nella barra di stato', (await testo()).includes('Accedi'));
   let t = await scheda('disco', 9000); await foto('ospite-disco');
-  verifica('ospite: niente "Salva l\'hard disk sul server"', !t.includes('Salva l\'hard disk sul server'));
+  verifica('ospite: niente "Pubblica l\'hard disk sul server"', !t.includes('Pubblica l\'hard disk sul server'));
   verifica('ospite: "Scarica l\'immagine" c\'è', t.includes('Scarica l\'immagine'));
   t = await scheda('libreria'); await foto('ospite-libreria');
   verifica('ospite: niente "Aggiungi un gioco"', !t.includes('Aggiungi un gioco'));
@@ -60,7 +60,7 @@ try {
   verifica('admin: ruolo', (await js('retro486.admin')) === true);
   verifica('admin: "ADMIN · Esci" nella barra di stato', (await testo()).includes('ADMIN · Esci'));
   t = await scheda('disco', 6000); await foto('admin-disco');
-  verifica('admin: "Salva l\'hard disk sul server" c\'è', t.includes('Salva l\'hard disk sul server'));
+  verifica('admin: "Pubblica l\'hard disk sul server" c\'è', t.includes('Pubblica l\'hard disk sul server'));
   t = await scheda('libreria');
   verifica('admin: "Aggiungi un gioco" c\'è', t.includes('Aggiungi un gioco'));
 

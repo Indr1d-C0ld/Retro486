@@ -19,26 +19,39 @@ export class AudioOutput {
     if (this.context) return;
     this.emu = emu;
     try {
-      this.context = new AudioContext({ latencyHint: 'interactive', sampleRate: 48000 });
+      try {
+        this.context = new AudioContext({ latencyHint: 'interactive', sampleRate: 48000 });
+      } catch (e) {
+        this.context = new AudioContext({ latencyHint: 'interactive' });
+      }
+      const url = new URL('./audio-worklet.js', import.meta.url);
+      await this.context.audioWorklet.addModule(url);
+      this.node = new AudioWorkletNode(this.context, 'web86box-audio', {
+        numberOfInputs: 0,
+        numberOfOutputs: 1,
+        outputChannelCount: [2],
+      });
     } catch (e) {
-      this.context = new AudioContext({ latencyHint: 'interactive' });
+      // Retro486: senza questo un errore lasciava context impostato e l'audio non si riprovava più
+      console.warn('[audio] avvio non riuscito, si riprova alla prossima accensione:', e);
+      try { await this.context?.close(); } catch (e2) { /* già chiuso */ }
+      this.context = null; this.node = null;
+      return;
     }
-    const url = new URL('./audio-worklet.js', import.meta.url);
-    await this.context.audioWorklet.addModule(url);
-    this.node = new AudioWorkletNode(this.context, 'web86box-audio', {
-      numberOfInputs: 0,
-      numberOfOutputs: 1,
-      outputChannelCount: [2],
-    });
     this.node.connect(this.context.destination);
     this._postMemory();
     this._applyGain();
     setInterval(() => this._postMemory(), 1000);
 
-    if (this.context.state !== 'running') {
-      for (const ev of ['pointerdown', 'keydown', 'touchstart'])
-        window.addEventListener(ev, this._resumeOnGesture, { capture: true });
-    }
+    // Retro486: il browser può sospendere l'audio anche dopo l'avvio (scheda in secondo piano, cuffie
+    // staccate, iOS): ogni volta che succede si torna ad aspettare un gesto per riprenderlo.
+    this.context.addEventListener('statechange', () => { if (this.context.state !== 'running' && this.context.state !== 'closed') this._aspettaGesto(); });
+    if (this.context.state !== 'running') this._aspettaGesto();
+  }
+
+  _aspettaGesto() {
+    for (const ev of ['pointerdown', 'keydown', 'touchstart'])
+      window.addEventListener(ev, this._resumeOnGesture, { capture: true });
   }
 
   _resumeOnGesture() {
@@ -48,7 +61,7 @@ export class AudioOutput {
         for (const ev of ['pointerdown', 'keydown', 'touchstart'])
           window.removeEventListener(ev, this._resumeOnGesture, { capture: true });
       }
-    });
+    }).catch(() => {});
   }
 
   // (Re)send the memory and ring table when the wasm memory has grown.

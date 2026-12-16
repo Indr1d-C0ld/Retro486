@@ -894,6 +894,8 @@ function hardDisksPage(ctx) {
     selected = disks.length - 1;
     render();
   });
+  // Retro486: dal portale (CONFIGURA, impostazioni avanzate) non c'è un gestore di file: l'hard disk è uno, C:
+  if (!ctx.files?.createDisk) { newBtn.disabled = true; existingBtn.disabled = true; newBtn.title = existingBtn.title = 'Nel portale Retro486 l\'hard disk è uno solo, C:'; }
   const removeBtn = btn('Remove', () => {
     if (selected < 0) return;
     disks.splice(selected, 1);

@@ -319,3 +319,41 @@ body { background: var(--c0); }
 .r-machine-host.solo .main-window > :not(.screen-area) { display: none; }
 /* HARD DISK: bersaglio del trascinamento di file dal computer */
 .r-files.r-drop { outline: 2px dashed var(--c14); outline-offset: 4px; }
+
+/* ---- tastiera e accessibilità (0.8) ---- */
+/* il contorno di focus si vede quando si usa la tastiera (86box.css lo toglie ai campi) */
+.r-screen :is(button, [tabindex], input, select, textarea):focus-visible,
+.r-machine :is(button, input):focus-visible,
+.dialog :is(button, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--c14); outline-offset: 2px; }
+.r-file:focus-visible, .r-item:focus-visible { outline: 2px solid var(--c14); outline-offset: -2px; }
+.r-file-head { position: sticky; top: 0; background: var(--c1); z-index: 1; }
+
+/* barra della macchina accesa: va a capo invece di spingere fuori "Torna al portale" */
+.r-machine-bar { flex-wrap: wrap; row-gap: 6px; }
+@media (max-width: 700px) {
+  .r-machine-title { display: none; }
+  .r-machine-bar .r-logo.small { display: none; }
+}
+
+/* ---- dispositivi touch ---- */
+@media (pointer: coarse) {
+  .r-btn, .r-mini, .r-tabs button { min-height: 44px; }
+  .r-mini { min-width: 44px; }
+  .r-file, .r-item { min-height: 40px; align-items: center; }
+  .r-check input { width: 24px; height: 24px; }
+}
+
+.r-tastiera {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+  background: var(--c8); border-top: 2px solid var(--c0); padding: 6px; display: flex; flex-direction: column; gap: 6px;
+}
+.r-tastiera[hidden] { display: none; }
+.r-tastiera-riga { display: flex; gap: 4px; }
+.r-tasto {
+  flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 2px; font: inherit; font-size: 14px;
+  background: var(--c7); color: var(--c0); border: 2px solid var(--c0); box-shadow: 2px 2px 0 var(--c0);
+  touch-action: manipulation; user-select: none;
+}
+.r-tasto:active { transform: translate(2px, 2px); box-shadow: none; }
+.r-tasto.mod.on { background: var(--c14); }
+.r-tastiera-campo { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }

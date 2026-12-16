@@ -76,6 +76,22 @@ export class Input {
   // ---- keyboard ----
 
   _key(e, down) {
+    // Retro486: il rilascio di un tasto premuto per il PC emulato arriva sempre, anche se nel frattempo
+    // il fuoco è passato a un dialogo o a una casella, o il mouse è stato liberato: niente tasti bloccati.
+    if (!down && this.pressed.has(e.code) && e.code !== 'PrintScreen') {
+      this.pressed.delete(e.code);
+      const c = CODE_TO_XT[e.code];
+      if (c !== undefined) this.emu.key(false, c);
+      if (this.shouldHandleKeys(e)) { e.preventDefault(); e.stopPropagation(); }
+      return;
+    }
+    // Ctrl+Alt+PagGiù esce dallo schermo intero, come in 86Box (con il blocco della tastiera Esc va al PC)
+    if (down && e.ctrlKey && e.altKey && e.code === 'PageDown' && document.fullscreenElement) {
+      e.preventDefault(); e.stopPropagation();
+      this.releaseAllKeys();
+      document.exitFullscreen?.();
+      return;
+    }
     if (!this.shouldHandleKeys(e)) return;
     // Release-mouse shortcut, as in 86Box: Ctrl+End.
     if (down && e.code === 'End' && e.ctrlKey && this.captured) {
@@ -166,6 +182,7 @@ export class Input {
   }
 
   release() {
+    this.releaseAllKeys(); // Ctrl+End: il Ctrl premuto non resta giù nel PC emulato
     if (this.soft) {
       this.soft = false;
       this.captured = false;
@@ -259,14 +276,20 @@ export class Input {
   _gamepadLoop() {
     requestAnimationFrame(this._gamepadLoop);
     if (!navigator.getGamepads) return;
-    const pads = navigator.getGamepads();
-    for (let i = 0; i < Math.min(4, pads.length); i++) {
+    // Retro486: i pad collegati vanno ai joystick 0, 1, 2, 3 nell'ordine, qualunque sia il loro posto nel
+    // browser (un solo pad al posto 1 era il joystick 1, che i giochi non leggono); un pad staccato
+    // torna al centro senza pulsanti, invece di restare fermo all'ultima posizione; zona morta per le
+    // leve che non tornano a zero.
+    const pads = [...navigator.getGamepads()].filter(Boolean).slice(0, 4);
+    const prima = this._padAttivi || 0;
+    for (let i = pads.length; i < prima; i++) this.emu.joystick(i, [0, 0, 0, 0], 0);
+    this._padAttivi = pads.length;
+    for (let i = 0; i < pads.length; i++) {
       const p = pads[i];
-      if (!p) continue;
       let mask = 0;
       p.buttons.forEach((b, j) => { if (b.pressed && j < 31) mask |= 1 << j; });
       // Croce direzionale (pulsanti 12-15 della mappatura standard): vale come la leva, per i pad senza stick.
-      const axes = [...p.axes];
+      const axes = p.axes.map((a) => (Math.abs(a) < 0.12 ? 0 : a));
       if (p.mapping === 'standard') {
         const b = (j) => !!p.buttons[j]?.pressed;
         if (b(14)) axes[0] = -1; else if (b(15)) axes[0] = 1;
