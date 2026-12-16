@@ -41,6 +41,7 @@ enum {
         WOP_RETURN = 0x0f,
         WOP_CALL = 0x10,
         WOP_CALL_INDIRECT = 0x11,
+        WOP_RETURN_CALL_INDIRECT = 0x13, /* tail call proposal */
         WOP_DROP = 0x1a,
         WOP_SELECT = 0x1b,
         WOP_LOCAL_GET = 0x20,
@@ -260,6 +261,8 @@ uint32_t wasm_jit_install(const uint8_t *module_bytes, int len);
    OTHER threads (reset paths) never corrupt this thread's JS free list. */
 uint32_t wasm_jit_install_at(const uint8_t *module_bytes, int len, uint32_t reuse_idx);
 void wasm_jit_free(uint32_t table_index);
+/* 1 if this browser compiles modules with tail calls (return_call_indirect). */
+int wasm_jit_has_tail_calls(void);
 /* count of live installed functions on this thread (diagnostics) */
 int wasm_jit_live_count(void);
 

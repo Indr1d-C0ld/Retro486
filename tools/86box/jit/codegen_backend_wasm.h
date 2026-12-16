@@ -90,6 +90,7 @@ void                wjit_call_c(void *fn, int type_id);     /* call_indirect thr
 void                wjit_note_func_arg(int n);
 int                 wjit_take_func_args(void);
 void                wjit_reject(const char *why); /* the block being compiled is not kept */
+void                wjit_emit_exit(void);         /* a normal exit: link to the next block or return */
 /* pclog() says nothing in release builds: this goes to stderr (the page console) */
 void                wjit_log(const char *fmt, ...);
 
@@ -119,6 +120,41 @@ extern int      wjit_min_ins;       /* blocks shorter than this are never compil
 extern int      wjit_max_callouts;  /* more interpreter call-outs than this: never compiled */
 extern int      wjit_call_insns;    /* per-block count of instructions left to the interpreter */
 extern int      wjit_max_live;      /* compiled blocks alive at once: each is a wasm module in the browser */
+/* Block linking (codegen_wasm_link() in 386_dynarec.c): a block that ends
+   normally calls it and tail calls the next block it returns. */
+extern int                 wjit_link;      /* 0: every block returns to the C loop */
+extern int                 wjit_emit_link; /* the browser has tail calls: exits are emitted with the link */
+extern struct codeblock_t *wjit_link_cur;  /* the block running */
+extern uint64_t            wjit_stat_links;
+/* why an exit went back to the C loop (Module._wjit_stats(): "link_miss") */
+enum {
+    WJIT_LINK_MISS_OFF,      /* wjit_link is 0 */
+    WJIT_LINK_MISS_EVENT,    /* fault, reset, INIT, FPU error, SMI or NMI to take */
+    WJIT_LINK_MISS_IRQ,      /* an interrupt to take */
+    WJIT_LINK_MISS_TIME,     /* the TSC moved inside the block, or it took no cycles */
+    WJIT_LINK_MISS_SLICE,    /* exec386_dynarec()'s cycles are used up */
+    WJIT_LINK_MISS_MODE,     /* interpreter forced, paging change pending, cache off, trap flag */
+    WJIT_LINK_MISS_PHYS,     /* the next pc's page walk would fault */
+    WJIT_LINK_MISS_DEVICE,   /* the next pc is in device memory */
+    WJIT_LINK_MISS_LOOKUP,   /* no block for it in the hash */
+    WJIT_LINK_MISS_PAGES,    /* the block's code written to */
+    WJIT_LINK_MISS_PAGE2,    /* its second page moved or written to */
+    WJIT_LINK_MISS_COMPILED, /* not compiled (yet), or compiled for another x87 TOP */
+    WJIT_LINK_MISS_N
+};
+extern uint32_t wjit_link_miss[WJIT_LINK_MISS_N];
+extern uint32_t wjit_link_timers; /* due timers it ran itself */
+uint32_t                   codegen_wasm_link(uint32_t prev_nr);
+/* the measuring switch (Module._wjit_set_mode), applied by the CPU thread */
+int  wjit_mode_pending(void);
+void wjit_apply_mode(void);
+#ifdef WJIT_ORACLE
+void wjit_oracle_link_begin(struct codeblock_t *block);
+void wjit_oracle_link_end(void);
+#endif
+#ifdef WJIT_PROFILE
+extern int wjit_link_mode;
+#endif
 /* statistics */
 extern uint32_t wjit_stat_compiled;
 extern uint32_t wjit_stat_rejected;

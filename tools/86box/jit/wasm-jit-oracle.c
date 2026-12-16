@@ -459,16 +459,18 @@ oracle_report(const codeblock_t *block, const oracle_state_t *s0, const oracle_s
 
 /* ---- driver ------------------------------------------------------------------------ */
 
+/* A run is checked from wjit_oracle_link_begin() to wjit_oracle_link_end().
+   With block linking (codegen_wasm_link() in 386_dynarec.c) a block runs
+   the next one itself: the link ends the run of the block that is over
+   before anything else and begins the next block's after its stores, so
+   that every block of a chain is checked on its own. */
+static oracle_state_t s0;
+static codeblock_t   *open_block; /* begun and not ended */
+
 void
-wjit_oracle_exec(codeblock_t *block, void (*code)(void))
+wjit_oracle_link_begin(codeblock_t *block)
 {
-    static oracle_state_t s0;
-    static oracle_state_t sjit;
-    int                   steps;
-    int                   max_steps;
-
-    int callouts = codegen_wasm_block_callouts(block->data) != 0;
-
+    open_block = block;
     state_save(&s0);
 
     flushmmucache_nopc();
@@ -479,7 +481,30 @@ wjit_oracle_exec(codeblock_t *block, void (*code)(void))
 
     wjit_oracle_phase = 1;
     inrecomp          = 1;
+}
+
+void
+wjit_oracle_exec(codeblock_t *block, void (*code)(void))
+{
+    wjit_oracle_link_begin(block);
     code();
+    wjit_oracle_link_end();
+}
+
+void
+wjit_oracle_link_end(void)
+{
+    static oracle_state_t sjit;
+    codeblock_t          *block = open_block;
+    int                   steps;
+    int                   max_steps;
+    int                   callouts;
+
+    if (!block)
+        return;
+    open_block = NULL;
+    callouts   = codegen_wasm_block_callouts(block->data) != 0;
+
     inrecomp          = 0;
     wjit_oracle_phase = 0;
     cpu_end_block_after_ins = 0; /* as 386_dynarec.c does after the block */

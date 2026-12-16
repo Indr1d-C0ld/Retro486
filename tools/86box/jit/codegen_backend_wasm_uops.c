@@ -213,7 +213,7 @@ static void
 e_jump_to_sentinel(void *p)
 {
     if (p == codegen_exit_rout)
-        e_op(WOP_RETURN);
+        wjit_emit_exit();
     else if (p == codegen_gpf_rout) {
         e_i32(0);
         e_i32(0);

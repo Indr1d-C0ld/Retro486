@@ -387,8 +387,8 @@ Controllo sulla build pubblicata come 0.7.0, con Melchior meno carico (carico me
 3.11 su Program Manager all'85%, FTA2 in gioco al 79% (minimo 71%), Larry 3 sul DX2-66 al 100% (minimo
 96%).
 
-**Dove va il tempo adesso.** Un profilo della CPU di FTA2 in gioco (`tools/dev/profila.mjs`, build con i
-nomi delle funzioni; il profiler rallenta molto, le proporzioni sono indicative) dà:
+**Dove andava il tempo dopo la correzione.** Un profilo della CPU di FTA2 in gioco (`tools/dev/profila.mjs`,
+build con i nomi delle funzioni; il profiler rallenta molto, le proporzioni sono indicative) dà:
 - 31% al codice compilato;
 - 22% al ciclo `exec386_dynarec`, che a ogni blocco cerca quello successivo, lo controlla e conta i cicli;
 - 5% alla traduzione degli indirizzi paginati (`mmutranslate`, quando la pagina non è nella cache di
@@ -396,12 +396,127 @@ nomi delle funzioni; il profiler rallenta molto, le proporzioni sono indicative)
 - 6,5% alla grafica SVGA;
 - 3% a REP MOVSD e REPE CMPSB nei gestori dell'interprete.
 
-In modalità protetta un blocco dura 4-8 istruzioni, quindi le strade che restano sono:
-- collegare i blocchi fra loro, il *block linking* dei backend nativi, oppure rendere più leggero il
-  passaggio da un blocco all'altro;
-- allargare la cache di traduzione;
-- alzare il tetto dei moduli vivi: FTA2 e Windows arrivano a 8.192, ma ne risente solo lo 0,2% delle
-  istruzioni.
+In modalità protetta un blocco dura 4-8 istruzioni. Le tre strade che restavano (collegare i blocchi,
+allargare la cache di traduzione, alzare il tetto dei moduli vivi) sono provate e misurate nella sezione
+seguente.
+
+### Fra un blocco e l'altro: collegamento dei blocchi e cache di traduzione
+
+**Diagnosi.** Due strumenti nuovi:
+- un profilo più fine: la build con `-DWJIT_PROF_NOINLINE` separa `exec386_dynarec_dyn()` dal ciclo;
+- dei contatori in più nella build di profilo (`-DWJIT_PROFILE`): passaggi fra blocchi compilati e
+  andamento della cache di traduzione.
+
+Il profilo di FTA2 in gioco (carico 5-12) dà:
+
+| Parte | Tempo di CPU del thread della CPU emulata |
+|---|---|
+| codice compilato | 27-29% |
+| `exec386_dynarec_dyn()`: trova il blocco successivo, lo controlla e lo chiama | 19-21% |
+| ciclo `exec386_dynarec()`: cicli, interrupt, timer | 8-9% |
+| traduzione degli indirizzi paginati (`mmutranslate`) | 6-7% |
+
+I contatori:
+
+| | Larry 3 (30 s) | FTA2 (30 s) | Windows 3.11 (50 s) |
+|---|---|---|---|
+| passaggi da un blocco compilato a un altro | 9,9 milioni | 112 milioni | 88 milioni |
+| ... verso lo stesso blocco della volta prima | 93% | 87% | 87% |
+| riempimenti della cache di traduzione | 0,14 milioni | 3,1 milioni | 60 milioni |
+| ... che hanno dovuto scartare una voce valida | 0 | 7.670 | 0 |
+| svuotamenti della cache | 5.148 | 101.172 | 1,84 milioni |
+
+La cache di traduzione di 86Box (`readlookup2`/`writelookup2`, 256 voci per le letture e 256 per le
+scritture) non si riempie mai: allargarla non serve. Si svuota invece di continuo. In Windows quasi
+tutti gli svuotamenti avvengono quando la CPU entra in ring 3: il VMM, in ring 0, passa alla macchina
+virtuale DOS in V86 o al codice di Windows decine di migliaia di volte al secondo. Dopo ogni svuotamento
+le pagine si ritraducono una per una attraverso le tabelle delle pagine.
+
+**La cache di traduzione attraverso i cambi di anello.** Le voci della cache non ricordano per quale
+anello sono state controllate. Per questo 86Box le buttava tutte quando la CPU entra in ring 3
+(`flushmmucache_nopc()` nei caricamenti di CS, `x86seg.c`): una voce riempita in ring 0 per una pagina
+riservata al supervisore avrebbe lasciato passare il ring 3. Ora ogni riempimento annota, dalla page walk
+appena fatta, se il ring 3 potrebbe usare quella traduzione allo stesso modo: bit U/S, e per le scritture
+anche R/W, sia nella directory sia nella tabella delle pagine. `flushmmucache_ring3()` (in `mem.c`) toglie
+solo le voci che il ring 3 non può usare. Le voci riempite in ring 3 restano valide anche in ring 0, che
+può leggere e scrivere tutto quello che può il ring 3. Senza informazioni sulla pagina, la voce è
+trattata come riservata al supervisore. Un vero 486 non svuota il TLB quando cambia anello: lo
+svuotamento era il modo semplice di 86Box per non sbagliare i permessi.
+
+In Windows i riempimenti scendono da 60 milioni a 1.130 in 50 secondi. Ogni riempimento costava anche 9
+cicli alla CPU emulata (`addreadlookup()`/`addwritelookup()`): senza quei cicli la CPU emulata esegue
+più istruzioni in ogni secondo emulato. Per questo la velocità in percentuale (tempo emulato su tempo
+reale) non basta a misurare la differenza. Conta il numero di istruzioni dell'ospite eseguite in un
+secondo reale: Windows ne fa il 22% in più (tabella sotto).
+
+**Il collegamento dei blocchi.** Implementato e verificato, ma spento in modo predefinito: in V8 non
+rende. Un blocco che finisce normalmente chiama `codegen_wasm_link()` (in `386_dynarec.c`) e poi salta,
+con una chiamata in coda (`return_call_indirect`), al blocco che la funzione gli restituisce: il
+successivo, oppure una funzione vuota che torna al ciclo in C. La funzione rifà, nello stesso ordine, i
+controlli che il ciclo farebbe fra i due blocchi:
+- interrupt, NMI, SMI, errori;
+- il TSC e i timer (se uno è scaduto, chiama lei `timer_process()`);
+- la fine della fetta di 5 µs;
+- la traduzione dell'indirizzo, cercata nel hash e poi nell'albero delle pagine;
+- le pagine scritte, la seconda pagina del blocco, il TOP della x87.
+
+Collega solo quando il ciclo non farebbe altro che eseguire il blocco successivo. Non ci sono slot da
+invalidare come nei backend nativi: il blocco si cerca ogni volta. Con il collegamento acceso si
+collegano il 96% dei passaggi in Larry 3, l'89% in FTA2 e il 93% in Windows. L'oracolo, diviso in inizio
+e fine, verifica uno per uno anche i blocchi di una catena (tabella più sotto).
+
+Misurato nella stessa sessione, però, il collegamento non porta niente. Il profilo spiega perché:
+- i controlli fra due blocchi restano gli stessi, ovunque si facciano: costano il 28% del tempo di FTA2
+  nel ciclo in C e il 18% in `codegen_wasm_link()`;
+- il blocco chiama una funzione del modulo principale, cioè di un'altra istanza WebAssembly, e una
+  chiamata fra istanze costa in V8 circa 5,6 ns, contro 0,8-2 ns dentro la stessa istanza (prova con
+  Node 26); i blocchi ci mettono il 6% in più.
+
+La ricerca del blocco successivo pesa poco: separata in funzioni a sé, l'aggiornamento dello stato fa
+l'1,9% e la traduzione l'1%, il resto meno dello 0,5%. Un collegamento fatto dentro il modulo del blocco,
+con uno slot per uscita come nei backend nativi, risparmierebbe al più la chiamata e la ricerca: stimato
+un 5-8%. Si può accendere per le misure con `Module._wjit_set_mode(1, 1)` nella console della pagina (i
+blocchi si ricompilano), nei browser con le chiamate in coda (Chrome 112, Firefox 121, Safari 18.2).
+
+**Il tetto dei moduli vivi** resta a 8.192. Per il tetto finiscono all'interprete lo 0,08-0,12% delle
+istruzioni di Windows e lo 0,56% di quelle di FTA2: non vale la memoria in più dei moduli.
+
+**Misure nella stessa sessione.** `Module._wjit_set_mode(collegamento, cache)` cambia il modo del
+ricompilatore mentre la macchina gira. `tools/dev/misura.mjs` e `tools/dev/prova-windows.mjs`, con
+`ALTERNA=12 MODI=00,01,10,11`, alternano finestre di 12 secondi nella stessa partita. Ogni cambio butta i
+blocchi compilati, quindi prima di misurare aspettano 10 secondi. Con la build di profilo contano anche
+le istruzioni dell'ospite (milioni al secondo reale, MIPS). Medie di 3 finestre per modo, carico 2-16:
+
+| Modo | Windows 3.11, Program Manager | | FTA2 in gioco | |
+|---|---|---|---|---|
+| | velocità | MIPS | velocità | MIPS |
+| come la 0.7 (senza collegamento, cache svuotata in ring 3) | 93,2% | 11,9 | 63,5% | 23,2 |
+| cache tenuta in ring 3 (**predefinito**) | 88,1% | **14,5** | 62,9% | 23,0 |
+| collegamento | 84,4% | 10,8 | 62,7% | 22,9 |
+| collegamento e cache | 79,4% | 13,2 | 61,4% | 21,8 |
+
+Le velocità sono più basse che con la build di rilascio, per i contatori della build di profilo. FTA2
+entra di rado in ring 3 (35 mila svuotamenti in 30 secondi, contro gli 1,84 milioni in 50 di Windows) e
+lì la cache non cambia niente. Le differenze fra i modi di FTA2 stanno dentro la variabilità del gioco.
+
+**Misure con la build di rilascio**, alternate nella stessa finestra di tempo (0.7.0, nuova, 0.7.0, nuova)
+con un carico medio fra 2 e 15 su 24 thread. Si confronta la velocità in percentuale; per FTA2 e Windows,
+dove il thread della CPU emulata lavora al massimo, anche il suo tempo di CPU per secondo emulato:
+
+| Caso | 0.7.0 | Nuova |
+|---|---|---|
+| Larry 3, intro, su DX-33, DX2-66, DX4-100 e Am5x86-133 | 100% in tutte le 8 misure | 100% in tutte le 8 misure |
+| Faery Tale Adventure II in gioco (DX4-100) | 74%, 70% (1.344 e 1.421 ms/s) | 84%, 67% (1.190 e 1.487 ms/s) |
+| Windows 3.11, Program Manager (DX2-66) | 86%, 85% (1.135 e 1.151 ms/s) | 77%, 78% (1.274 e 1.258 ms/s) |
+
+Larry 3 tiene il 100% anche sull'Am5x86-133 con tutte e due le build. FTA2 non cambia: le due build
+oscillano allo stesso modo, come nelle misure nella stessa sessione. In Windows la velocità mostrata
+nella barra di stato scende di 8 punti, eppure Windows lavora di più: la CPU emulata non spende più 9
+cicli per ogni ritraduzione e fa più istruzioni in ogni secondo emulato. Per questo il thread lavora
+anche di più per ogni secondo emulato (1.258-1.274 ms invece di 1.135-1.151). Le istruzioni eseguite per
+secondo reale crescono del 22%: è la misura nella stessa sessione della tabella sopra. Le operazioni di
+Windows finiscono prima; quello che segue il tempo emulato (orologio, suoni, animazioni a tempo) scorre
+invece al 77-78% del tempo reale, non più all'85-86%.
 
 ### Il ricompilatore dinamico (JIT)
 
@@ -411,7 +526,9 @@ In modalità protetta un blocco dura 4-8 istruzioni, quindi le strade che restan
   (ciclo di vita dei blocchi, salti in avanti resi con `block`/`br`, lista degli slot liberi),
   `codegen_backend_wasm_uops.c` (i gestori degli uop, con la semantica del backend ARM64 di 86Box),
   `wasm-jit-oracle.c` (l'oracolo) e `wasm-jit-profile.c` (il profilo). `tools/86box/patch/0002-wasm-jit.patch`
-  aggancia il tutto a 86Box.
+  aggancia il tutto a 86Box. La patch contiene anche il collegamento dei blocchi (`codegen_wasm_link()` in
+  `386_dynarec.c`), la cache di traduzione attraverso i cambi di anello (`flushmmucache_ring3()` in
+  `mem.c`, chiamata da `x86seg.c`) e l'interruttore per le misure (`Module._wjit_set_mode`).
 - **Quando compila.** Un blocco viene interpretato finché non è stato eseguito 16 volte (compilare un
   `WebAssembly.Module` costa molto più che emettere codice nativo). Si compilano anche i blocchi che
   chiamano i gestori dell'interprete per le istruzioni non tradotte, come nei backend nativi (vedi
@@ -420,6 +537,14 @@ In modalità protetta un blocco dura 4-8 istruzioni, quindi le strade che restan
   con ripiego su `readmemXl`/`writememXl`.
 - **Thread.** Si compila e si esegue solo sul thread della CPU: una funzione installata nella tabella
   di un thread non è chiamabile dagli altri.
+- **Misure.** `tools/dev/misura.mjs` e `tools/dev/prova-windows.mjs` stampano, oltre alla velocità, il
+  tempo di CPU del thread della CPU emulata letto da `/proc` (`tools/dev/cputempo.mjs`): "cpu" in
+  percentuale di un core e "costo" in millisecondi per secondo emulato. È affidabile quando la CPU
+  emulata è il thread più occupato del browser, cioè quando va al massimo (FTA2, Windows). Quando la CPU
+  ha margine il thread più occupato è un altro, per esempio il sintetizzatore OPL4-ML. Il totale di tutti
+  i thread non aiuta: la grafica software di Chromium senza finestra (swiftshader) ne occupa 9-15 da
+  sola. `PORTA` sceglie le porte di debug di Chromium, così più prove possono girare insieme;
+  `ALTERNA`/`MODI` confrontano i modi del ricompilatore nella stessa sessione (sopra).
 - **Interruttore.** `jit` nel profilo (`cpu_use_dynarec` in 86box.cfg) e la casella *Ricompilatore
   dinamico (JIT)* in CONFIGURA. Acceso in tutti i profili tranne il 486SX-25, dove
   non è stato verificato (CPU senza coprocessore).
@@ -446,6 +571,36 @@ blocchi con chiamate):
 | Faery Tale Adventure II con DOS/4GW, dall'avvio al gioco (DX4-100) | 90,7 milioni (14,5) | 21,8 milioni | 0 |
 | Windows 3.11 in modalità 386 avanzata fino a Program Manager, con il suono di avvio (DX2-66) | 33,7 milioni (6,0) | 6,4 milioni | 0 |
 
+Con il collegamento dei blocchi acceso, l'oracolo verifica ogni blocco anche dentro una catena:
+`codegen_wasm_link()` chiude la verifica del blocco appena finito prima di ogni altra cosa e apre quella
+del successivo dopo le sue scritture. Risultati, con anche la cache di traduzione attraverso i cambi di
+anello:
+
+| Prova | Verificati (con chiamate) | Saltati (periferiche) | Passaggi collegati | Divergenze |
+|---|---|---|---|---|
+| `PROVAJIT.COM` (DX-33), somma `5D8F9657` | 52,1 milioni (12,2) | 2,1 milioni | 51,8 milioni | 0 |
+| Avvio di MS-DOS 6.22 e intro di Larry 3 (DX-33) | 33,7 milioni (2,1) | 4,7 milioni | 36,7 milioni | 0 |
+| FTA2 con DOS/4GW, dall'avvio al gioco (DX4-100) | 114,1 milioni (16,9) | 22,2 milioni | 125,8 milioni | 0 |
+| Windows 3.11 fino a Program Manager (DX2-66) | 37,1 milioni (6,5) | 6,4 milioni | 39,4 milioni | 0 |
+
+Con la versione predefinita (collegamento spento, cache tenuta in ring 3):
+
+| Prova | Verificati (con chiamate) | Saltati (periferiche) | Divergenze |
+|---|---|---|---|
+| `PROVAJIT.COM` (DX-33), somma `5D8F9657` | 52,7 milioni (12,4) | 2,1 milioni | 0 |
+| Avvio di MS-DOS 6.22 e intro di Larry 3 (DX-33) | 28,5 milioni (2,0) | 4,7 milioni | 0 |
+| FTA2 con DOS/4GW, dall'avvio al gioco (DX4-100) | 110,9 milioni (17,0) | 22,1 milioni | 0 |
+| Windows 3.11 fino a Program Manager (DX2-66) | 33,3 milioni (5,9) | 6,4 milioni | 0 |
+
+`tools/dev/prova-jit.mjs` mette `PROVAJIT.COM` al posto di Larry 3 (`GIOCO`), cercandolo per titolo: la
+libreria ha cambiato ordine e il primo "Avvia" non è più Larry 3. Le prove con l'oracolo girano in
+parallelo, ma `PROVAJIT.COM` va lanciato da solo: due macchine con lo stesso profilo che si avviano
+insieme si contendono la CMOS salvata sul server, e il BIOS si ferma su "CMOS checksum error".
+
+L'oracolo confronta il blocco compilato con l'interprete, che usano la stessa cache di traduzione: non
+può vedere un errore nella cache stessa. Per quella valgono il ragionamento sopra e le prove d'uso:
+Windows fino a Program Manager con il suono di avvio, FTA2 in gioco, Larry 3, `PROVAJIT.COM`.
+
 Rispetto alla prima versione l'oracolo non segnala più due falsi allarmi. Il primo è `pc` dopo
 un'eccezione, che `x86_doabrt()` riprende da `oldpc`: per esempio la paginazione su richiesta di Windows
 e di DOS/4GW. Il secondo è `cpu_end_block_after_ins`, che fra un blocco e l'altro vale sempre 0.
@@ -460,8 +615,11 @@ vede.
 
 **Limiti noti.**
 
-- Niente collegamento diretto fra blocchi (il *block linking* dei backend nativi): fra un blocco e
-  l'altro si torna al ciclo in C. È il margine che resta.
+- Il collegamento dei blocchi c'è ma è spento, perché in V8 costa quanto fa risparmiare (vedi
+  [Fra un blocco e l'altro](#fra-un-blocco-e-laltro-collegamento-dei-blocchi-e-cache-di-traduzione)):
+  fra un blocco e l'altro si torna al ciclo in C. I controlli che il ciclo fa fra due blocchi restano il
+  costo principale (circa un quarto del tempo in FTA2). Ridurli vorrebbe dire blocchi più lunghi o meno
+  controlli per blocco: è il margine che resta.
 - Gli uop MMX e 3DNow! non sono implementati: i blocchi che li usano restano all'interprete (un 486
   non li esegue mai). REP MOVS/STOS e le istruzioni di I/O passano per i gestori dell'interprete.
 - Non sono stati verificati con l'oracolo: CPU senza FPU, Pentium, Windows oltre Program Manager. Le

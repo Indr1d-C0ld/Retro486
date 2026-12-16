@@ -3,7 +3,8 @@
 // Il programma stampa una somma di controllo che deve essere la stessa con l'interprete e con il
 // ricompilatore; nella build con l'oracolo (-DWJIT_ORACLE) conta anche le divergenze.
 //   node tools/dev/prova-jit.mjs [url] [secondi di attesa]
-//   VARIANTI='[{"nome":"jit","hw":{"jit":true}}]'  FOTO=cartella  JITPARAM=soglia,min,max  LOG=1
+//   VARIANTI='[{"nome":"jit","hw":{"jit":true}}]'  FOTO=cartella  JITPARAM=soglia,min,max  LOG=1  PORTA=9360
+//   GIOCO=parte del titolo del gioco della libreria che il programma sostituisce (predefinito Larry)
 import { spawn } from 'node:child_process';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 const URL0 = process.argv[2] || 'http://127.0.0.1:8486/';
@@ -12,10 +13,11 @@ const VARIANTI = process.env.VARIANTI ? JSON.parse(process.env.VARIANTI) : [{ no
 const FOTO = process.env.FOTO || '/tmp/retro486-provajit';
 const JITPARAM = process.env.JITPARAM || '';
 const LOG = !!process.env.LOG;
+const GIOCO = process.env.GIOCO || 'Larry';
 const COM = fs.readFileSync(new URL('./provajit/PROVAJIT.COM', import.meta.url)).toString('base64');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 for (const [n, v] of VARIANTI.entries()) {
-  const PORT = 9360 + n;
+  const PORT = Number(process.env.PORTA || 9360) + n;
   const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'r486-p-'));
   const chrome = spawn('chromium', ['--headless=new', '--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
     `--remote-debugging-port=${PORT}`, `--user-data-dir=${prof}`, '--window-size=1280,800', '--autoplay-policy=no-user-gesture-required', 'about:blank'], { stdio: 'ignore' });
@@ -30,7 +32,11 @@ for (const [n, v] of VARIANTI.entries()) {
     const js = async (e) => { const r = await cdp('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) console.error('  [js]', r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text); return r.result?.result?.value; };
     const portale = async () => { await cdp('Page.navigate', { url: URL0 }); for (let i = 0; i < 120; i++) { if (await js('!!(window.retro486 && retro486.catalog && retro486.mostra && retro486.srv)')) break; await sleep(500); }
       await js(`(() => { const p = retro486.profili.find((x) => x.id === 'dx33'); Object.assign(p.hw, ${JSON.stringify(v.hw)}); retro486.stato.profilo = 'dx33'; retro486.crt.enabled = false; })()`); };
-    const avvia = async () => { await js(`retro486.mostra('libreria')`); await sleep(6000); await js(`[...document.querySelectorAll('button')].find((b) => b.textContent.includes('Avvia'))?.click()`); };
+    const avvia = async () => { await js(`retro486.mostra('libreria')`); await sleep(6000);
+      let ok = false;
+      for (let i = 0; i < 15 && !ok; i++, await sleep(ok ? 0 : 2000)) ok = await js(`(() => { const a = [...document.querySelectorAll('article')].find((x) => (x.querySelector('h3')?.textContent || '').includes(${JSON.stringify(GIOCO)})); const b = a && [...a.querySelectorAll('button')].find((x) => x.textContent.includes('Avvia')); if (b) b.click(); return !!b; })()`);
+      if (!ok) console.error(await js(`[...document.querySelectorAll('article')].map((a) => (a.querySelector('h3')?.textContent || '?') + ': ' + [...a.querySelectorAll('button')].map((b) => b.textContent.trim()).join(', ')).join(' | ')`));
+      if (!ok) throw new Error(`gioco "${GIOCO}" non trovato nella libreria`); };
     await cdp('Page.enable'); if (LOG) await cdp('Runtime.enable');
     // 1: una prima accensione scarica l'hard disk nello storage del browser
     await portale(); await avvia();
@@ -40,8 +46,8 @@ for (const [n, v] of VARIANTI.entries()) {
     await portale();
     const scritto = await js(`(async () => { const { Disco } = await import('./js/retro/disco.js'); const d = await Disco.apri();
       const b = Uint8Array.from(atob('${COM}'), (c) => c.charCodeAt(0));
-      if (!d.vol.exists('\\\\PROVA')) d.vol.mkdir('\\\\PROVA'); d.vol.writeFile('\\\\PROVA\\\\PROVAJIT.COM', b); await d.salva();
-      const x = retro486.srv.libreria[0]; x.cartella = 'C:\\\\PROVA'; x.avvio = 'PROVAJIT.COM'; x.audio = null; x.prima = ['ECHO PROVAJIT:']; return b.length; })()`);
+      if (!d.vol.exists('\\\\PROVA')) d.vol.mkdir('\\\\PROVA'); d.vol.writeFile('\\\\PROVA\\\\PROVAJIT.COM', b); await d.salva(); retro486.disco = d;
+      const x = retro486.srv.libreria.find((g) => g.titolo.includes(${JSON.stringify(GIOCO)})); x.cartella = 'C:\\\\PROVA'; x.avvio = 'PROVAJIT.COM'; x.audio = null; x.prima = ['ECHO PROVAJIT:']; return b.length; })()`);
     console.error(`${v.nome}: PROVAJIT.COM scritto (${scritto} byte)`);
     await avvia();
     const jp = v.jitparam || JITPARAM;

@@ -381,6 +381,24 @@ EM_JS(int, wasm_jit_live_js, (void), {
         return st ? st.live : 0;
 });
 
+EM_JS(int, wasm_jit_validate_js, (const uint8_t *bytes, int len), {
+        try {
+                return WebAssembly.validate(HEAPU8.slice(bytes, bytes + len)) ? 1 : 0;
+        } catch (e) {
+                return 0;
+        }
+});
+
+/* A module whose function tail calls through the table: valid only where
+   the tail call proposal is in (Chrome 112, Firefox 121, Safari 18.2). */
+int wasm_jit_has_tail_calls(void) {
+        static const uint8_t body[] = {WOP_I32_CONST, 0x00, WOP_RETURN_CALL_INDIRECT, WTYPE_V_V, 0x00};
+        uint8_t mod[512];
+        int len = wasm_emit_wrap_module(body, sizeof(body), WTYPE_V_V, 0, 0, 0, mod, sizeof(mod));
+
+        return (len > 0) ? wasm_jit_validate_js(mod, len) : 0;
+}
+
 uint32_t wasm_jit_install(const uint8_t *module_bytes, int len) { return (uint32_t)wasm_jit_install_js(module_bytes, len, 0); }
 uint32_t wasm_jit_install_at(const uint8_t *module_bytes, int len, uint32_t reuse_idx) {
         return (uint32_t)wasm_jit_install_js(module_bytes, len, reuse_idx);
@@ -401,4 +419,5 @@ uint32_t wasm_jit_install_at(const uint8_t *module_bytes, int len, uint32_t reus
 }
 void wasm_jit_free(uint32_t table_index) { (void)table_index; }
 int wasm_jit_live_count(void) { return 0; }
+int wasm_jit_has_tail_calls(void) { return 0; }
 #endif

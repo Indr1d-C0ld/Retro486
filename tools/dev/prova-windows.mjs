@@ -4,11 +4,13 @@
 // (all'avvio Windows suona un file .WAV: se il livello sale, il driver Sound Blaster funziona).
 //   node tools/dev/prova-windows.mjs [url] [secondi]
 //   VARIANTI='[{"nome":"s3","profilo":"dx2-66"},{"nome":"interprete","hw":{"jit":false}}]'  FOTO=cartella  LOG=1
+//   ALTERNA=secondi MODI=00,10,11 FINESTRE=8   dopo l'attesa, finestre alternate fra modi del ricompilatore (vedi misura.mjs)
 //   PROFILO=secondi   con la build -DWJIT_PROFILE: azzera il profilo del ricompilatore a quei secondi dall'avvio di Windows e lo stampa alla fine
 //   JITPARAM=soglia,min_istruzioni,max_chiamate   parametri del ricompilatore (anche per variante: "jitparam")
 //   in una variante: "profilo" (predefinito win31), "hw" (modifiche al profilo win31), "comando" (al posto di WIN), "tasti" (codici di scansione premuti dopo "dopo" secondi, es. [57] = spazio)
 import { spawn } from 'node:child_process';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import { istantanea, piuOccupato, costo } from './cputempo.mjs';
 const URL0 = process.argv[2] || 'http://127.0.0.1:8486/';
 const ATTESA = Number(process.argv[3] || 90);
 const VARIANTI = process.env.VARIANTI ? JSON.parse(process.env.VARIANTI) : [{ nome: 'win31' }];
@@ -63,20 +65,43 @@ for (const [n, v] of VARIANTI.entries()) {
     if (jp) await js(`(() => { const m = web86box.module; if (m && m._wjit_set_params) m._wjit_set_params(${jp}); })()`);
     const PROFILO = Number(process.env.PROFILO || 0); let azzerato = false;
     const inizio = Date.now(); let massimo = 0, quando = 0, k = 0, battuto = false; const vel = [], serie = [];
+    let cpu0 = null; // tempo di CPU dall'inizio degli ultimi 10 campioni (circa 25 s)
     while ((Date.now() - inizio) / 1000 < ATTESA) {
       const r = await rms(); const t = Math.round((Date.now() - inizio) / 1000);
       serie.push(`${t}:${r}`); if (t >= 20 && r > massimo) { massimo = r; quando = t; } // i primi secondi sono il bip del BIOS
       vel.push(await js('web86box.speedPercent'));
+      if (!cpu0 && t >= ATTESA - 25) cpu0 = istantanea(chrome.pid);
       if (++k % 5 === 0) await foto(`${String(t).padStart(3, '0')}s`);
       if (PROFILO && !azzerato && t >= PROFILO) { azzerato = true; await js('(() => { const m = web86box.module; if (m && m._wjit_profile_reset) m._wjit_profile_reset(); })()'); }
       if (v.tasti && !battuto && t >= (v.dopo || 60)) { battuto = true; for (const c of v.tasti) { await js(`web86box.key(true, ${c})`); await sleep(120); await js(`web86box.key(false, ${c})`); await sleep(400); } }
     }
+    if (process.env.ALTERNA) {
+      // ALTERNA=secondi: dopo l'attesa, FINESTRE finestre che girano fra i MODI del ricompilatore (come in misura.mjs)
+      const L = Number(process.env.ALTERNA), modi = (process.env.MODI || 'L1,L0').split(','), acc = {};
+      for (let k = 0; k < Number(process.env.FINESTRE || 8); k++) {
+        const mo = modi[k % modi.length];
+        if (mo[0] === 'L') await js(`(() => { const m = web86box.module; if (m && m._wjit_set_link) m._wjit_set_link(${mo[1]}); })()`);
+        else await js(`(() => { const m = web86box.module; if (m && m._wjit_set_mode) m._wjit_set_mode(${mo[0]}, ${mo[1]}); })()`);
+        await sleep(mo[0] === 'L' ? 3000 : 10000);
+        // con la build -DWJIT_PROFILE anche le istruzioni dell'ospite per secondo reale (milioni, "mips")
+        await js('(() => { const m = web86box.module; if (m && m._wjit_profile_reset) m._wjit_profile_reset(); })()');
+        const c0 = istantanea(chrome.pid), w = [];
+        for (let i = 0; i < L; i++) { await sleep(1000); w.push(await js('web86box.speedPercent')); }
+        const c = piuOccupato(c0, istantanea(chrome.pid)), med = w.reduce((x, y) => x + y, 0) / w.length;
+        const ins = await js('(() => { const m = web86box.module; if (!m || !m._wjit_profile) return 0; const p = JSON.parse(m.UTF8ToString(m._wjit_profile())); let n = 0; for (const a of Object.values(p.ins)) for (const b of Object.values(a)) n += b; return n; })()');
+        const mips = ins / (c.wall * 1000);
+        (acc[mo] ||= []).push([med, costo(c, med), mips]);
+        console.log(`${v.nome.padEnd(14)} modo ${mo}  ${med.toFixed(0)}%  cpu ${c.pct.toFixed(0)}%  costo ${costo(c, med)} ms/s${mips ? `  ${mips.toFixed(1)} mips` : ''}`);
+      }
+      for (const mo of modi) { const x = acc[mo]; if (x) console.log(`${v.nome.padEnd(14)} modo ${mo} media ${(x.reduce((p, q) => p + q[0], 0) / x.length).toFixed(1)}%  costo ${(x.reduce((p, q) => p + q[1], 0) / x.length).toFixed(0)} ms/s  ${(x.reduce((p, q) => p + q[2], 0) / x.length).toFixed(1)} mips  (${x.length} finestre)`); }
+    }
     await foto('fine');
     const ult = vel.slice(-10); const media = Math.round(ult.reduce((a, b) => a + b, 0) / ult.length);
+    const cpu = cpu0 ? piuOccupato(cpu0, istantanea(chrome.pid)) : null;
     if (LOG || process.env.SERIE) console.error('  audio (secondi:livello) ' + serie.join(' '));
     const jit = await js('(() => { const m = web86box.module; return m && m._wjit_stats ? m.UTF8ToString(m._wjit_stats()) : ""; })()');
     if (PROFILO) { const pr = await js('(() => { const m = web86box.module; return m && m._wjit_profile ? m.UTF8ToString(m._wjit_profile()) : ""; })()'); console.log(`${v.nome} profilo ${pr || '(build senza -DWJIT_PROFILE)'}`); }
     if (jit) console.log(`${v.nome} jit ${jit}`);
-    console.log(`${v.nome.padEnd(14)} audio massimo dopo 20 s ${massimo} (a ${quando} s)  velocità finale ${media}%  ${await js(`document.querySelector('.statusbar, .status-bar')?.textContent?.trim().slice(-60) || ''`)}`);
+    console.log(`${v.nome.padEnd(14)} audio massimo dopo 20 s ${massimo} (a ${quando} s)  velocità finale ${media}%${cpu ? `  cpu ${cpu.pct.toFixed(0)}%  costo ${costo(cpu, media)} ms/s  tutti ${cpu.tot_pct.toFixed(0)}% ${costo(cpu, media, true)} ms/s` : ''}  ${await js(`document.querySelector('.statusbar, .status-bar')?.textContent?.trim().slice(-60) || ''`)}`);
   } finally { ws?.close(); chrome.kill('SIGKILL'); fs.rmSync(prof, { recursive: true, force: true }); }
 }

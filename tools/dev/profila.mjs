@@ -2,13 +2,14 @@
 // Retro486 - profilo CPU dei thread di 86Box (worker) mentre gira un gioco della libreria.
 //   node tools/dev/profila.mjs [url] [attesa s] [profilo s]
 // Serve una build con i nomi delle funzioni (LINK_FLAGS=--profiling-funcs).
+//   PORTA=porta di debug di Chromium (predefinita 9360)   MODO=10 modo del ricompilatore (Module._wjit_set_mode: collegamento, cache in ring 3)
 //   GIOCO=parte del titolo nella libreria (predefinito il primo "Avvia")   PROFILO=id del profilo (es. dx4-100)
 import { spawn } from 'node:child_process';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 const URL0 = process.argv[2] || 'http://127.0.0.1:8486/';
 const ATTESA = Number(process.argv[3] || 45), DURATA = Number(process.argv[4] || 15);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const PORT = 9360;
+const PORT = Number(process.env.PORTA || 9360);
 const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'r486-p-'));
 const chrome = spawn('chromium', ['--headless=new', '--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
   `--remote-debugging-port=${PORT}`, `--user-data-dir=${prof}`, '--window-size=1280,800', '--autoplay-policy=no-user-gesture-required', 'about:blank'], { stdio: 'ignore' });
@@ -32,7 +33,8 @@ try {
   await js(`retro486.crt.enabled = false; retro486.mostra('libreria')`); await sleep(9000);
   if (process.env.GIOCO) await js(`(() => { const a = [...document.querySelectorAll('article')].find((x) => (x.querySelector('h3')?.textContent || '').includes(${JSON.stringify(process.env.GIOCO)})); [...(a?.querySelectorAll('button') || [])].find((x) => x.textContent.trim() === 'Avvia')?.click(); })()`);
   else await js(`[...document.querySelectorAll('button')].find((b) => b.textContent.includes('Avvia'))?.click()`);
-  await sleep(ATTESA * 1000);
+  if (process.env.MODO) { await sleep(10000); await js(`(() => { const m = web86box.module; if (m && m._wjit_set_mode) m._wjit_set_mode(${process.env.MODO[0]}, ${process.env.MODO[1]}); })()`); await sleep(ATTESA * 1000 - 10000); }
+  else await sleep(ATTESA * 1000);
   console.log('velocità prima:', await js('web86box.speedPercent'), '% · worker:', workers.size);
   const sess = [...workers.keys()];
   await Promise.all(sess.map(async (s) => { await cdp('Profiler.enable', {}, s); await cdp('Profiler.setSamplingInterval', { interval: 500 }, s); await cdp('Profiler.start', {}, s); }));

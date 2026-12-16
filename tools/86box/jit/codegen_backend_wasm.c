@@ -136,6 +136,38 @@ int      wjit_call_insns        = 0;
    the browser, some tens of kB each. Past this many, further blocks are
    interpreted until others are freed. */
 int      wjit_max_live          = 8192;
+/* Block linking (codegen_wasm_link() in 386_dynarec.c), OFF by default.
+
+   Measured in one session against blocks without it (Module._wjit_set_mode,
+   below), it does not pay in V8: Windows 3.11 on Program Manager ran 9%
+   fewer guest instructions per real second with it, Faery Tale Adventure II
+   the same or a little fewer. It saves the return to the C loop and the
+   indirect call from it, but a call from the block's instance into the main
+   one costs about as much (5.6 ns against 0.8-2 within an instance, Node 26),
+   and the checks between two blocks (events, interrupts, TSC, timers, the
+   slice, the next block's lookup) stay the same, wherever they are made:
+   they were 28% of FTA2's CPU time in the C loop and 18% in
+   codegen_wasm_link(), plus 6% more in the blocks for the calls. Kept, and
+   checked by the oracle, for measurements and as the base of a link made
+   inside the block's own module.
+
+   wjit_emit_link: exits are compiled with the link (needs tail calls,
+   detected at init). wjit_link turns it off at run time
+   (Module._wjit_set_link(0)): the exits still call codegen_wasm_link(),
+   which then links nothing. */
+int      wjit_link      = 1;
+int      wjit_emit_link = 0;
+static int tail_calls_ok;
+/* Measuring switch, Module._wjit_set_mode(emit_link, ring3): blocks compiled
+   with or without the link at their exits, and the translation cache kept
+   across ring 3 entries or not (mem.c), so that the two can be compared in
+   one session with the 0.7 behaviour. Asked from the page's thread, done by
+   the CPU thread between blocks (wjit_apply_mode()): every block is thrown
+   away and compiled again. */
+static int wjit_mode_req;
+extern int mmu_ring3_keep;
+/* number of the block being compiled, for its exits' link calls */
+static uint32_t cur_block_nr;
 uint32_t wjit_stat_compiled;
 uint32_t wjit_stat_rejected;
 uint32_t wjit_stat_failed;
@@ -162,17 +194,22 @@ extern uint32_t wjit_oracle_verified_callout;
 EMSCRIPTEN_KEEPALIVE const char *
 wjit_stats(void)
 {
-    static char buf[1024];
+    static char buf[2048];
     int         n;
 
     n = snprintf(buf, sizeof(buf),
              "{\"dynarec\":%d,\"compiled\":%u,\"compiled_callout\":%u,\"rejected\":%u,\"rej_short\":%u,\"rej_callout\":%u,\"rej_uop\":%u,"
              "\"failed\":%u,\"cold_runs\":%u,\"freed\":%u,\"runs\":%.0f,\"module_bytes\":%.0f,\"compile_ms\":%.1f,"
-             "\"threshold\":%d,\"min_ins\":%d,\"max_callouts\":%d,\"max_live\":%d}",
+             "\"threshold\":%d,\"min_ins\":%d,\"max_callouts\":%d,\"max_live\":%d,\"tail_calls\":%d,\"link_emit\":%d,\"link\":%d,\"ring3_keep\":%d,\"links\":%.0f}",
              cpu_use_dynarec, wjit_stat_compiled, wjit_stat_compiled_callout, wjit_stat_rejected, wjit_stat_rej_short, wjit_stat_rej_callout,
              wjit_stat_rej_uop, wjit_stat_failed, wjit_stat_cold_runs, wjit_stat_freed, (double) wjit_stat_runs,
              (double) wjit_stat_module_bytes, wjit_stat_compile_ms, wjit_compile_threshold, wjit_min_ins,
-             wjit_max_callouts, wjit_max_live);
+             wjit_max_callouts, wjit_max_live, tail_calls_ok, wjit_emit_link, wjit_link, mmu_ring3_keep, (double) wjit_stat_links);
+    n--; /* reopen the object */
+    n += snprintf(buf + n, sizeof(buf) - n, ",\"link_miss\":[");
+    for (int i = 0; i < WJIT_LINK_MISS_N; i++)
+        n += snprintf(buf + n, sizeof(buf) - n, "%s%u", i ? "," : "", wjit_link_miss[i]);
+    n += snprintf(buf + n, sizeof(buf) - n, "],\"link_timers\":%u}", wjit_link_timers);
 #    ifdef WJIT_ORACLE
     snprintf(buf + n - 1, sizeof(buf) - n, ",\"oracle_verified\":%u,\"oracle_verified_callout\":%u,\"oracle_skipped\":%u,\"oracle_replay_skipped\":%u,\"oracle_unverifiable\":%u,\"oracle_mismatches\":%u}",
              wjit_oracle_verified, wjit_oracle_verified_callout, wjit_oracle_skipped, wjit_oracle_replay_skipped, wjit_oracle_unverifiable,
@@ -193,6 +230,38 @@ wjit_set_params(int threshold, int min_ins, int max_callouts)
         wjit_min_ins = min_ins;
     if (max_callouts >= 0)
         wjit_max_callouts = max_callouts;
+}
+
+EMSCRIPTEN_KEEPALIVE void
+wjit_set_link(int on)
+{
+    wjit_link = on;
+}
+
+EMSCRIPTEN_KEEPALIVE void
+wjit_set_mode(int emit_link, int ring3)
+{
+    __atomic_store_n(&wjit_mode_req, 0x100 | (emit_link ? 2 : 0) | (ring3 ? 1 : 0), __ATOMIC_SEQ_CST);
+}
+
+int
+wjit_mode_pending(void)
+{
+    return __atomic_load_n(&wjit_mode_req, __ATOMIC_RELAXED);
+}
+
+void
+wjit_apply_mode(void)
+{
+    int r = __atomic_exchange_n(&wjit_mode_req, 0, __ATOMIC_SEQ_CST);
+
+    if (!r)
+        return;
+    wjit_emit_link = tail_calls_ok && (r & 2);
+    mmu_ring3_keep = r & 1;
+    codegen_reset();
+    flushmmucache();
+    wjit_log("wasm JIT: mode: link %d, ring 3 cache %d\n", wjit_emit_link, mmu_ring3_keep);
 }
 
 void
@@ -324,7 +393,8 @@ codegen_backend_prologue(codeblock_t *block)
     block_rejected = 0;
     reject_reason  = NULL;
 
-    block_pos = 0;
+    block_pos    = 0;
+    cur_block_nr = get_block_nr(block);
 
     /* TOPDIFF = cpu_state.TOP - block->TOP, for registers addressed
        relative to a top of stack only known when the block runs */
@@ -401,6 +471,13 @@ codegen_backend_epilogue(codeblock_t *block)
     }
 
     if (emit_failed || body_emit.failed || body_emit.depth != 0)
+        goto fail;
+
+    /* The block's own end, where the IR falls through (the native backends'
+       epilogue): a normal exit like the jumps to codegen_exit_rout. Labels
+       bound here stay before it. */
+    wjit_emit_exit();
+    if (body_emit.failed)
         goto fail;
 
     for (int pi = 0; pi < n_patches; pi++) {
@@ -519,6 +596,23 @@ codegen_backend_init(void)
 
     block_current = 0;
     block_pos     = 0;
+
+    tail_calls_ok  = wasm_jit_has_tail_calls();
+    wjit_emit_link = 0; /* see above: Module._wjit_set_mode(1, ...) turns it on */
+}
+
+/* A block's normal exit: link to the next block, or return to the C loop. */
+void
+wjit_emit_exit(void)
+{
+    if (wjit_emit_link) {
+        wemit_i32_const(&body_emit, (int32_t) cur_block_nr);
+        wjit_call_c((void *) codegen_wasm_link, WTYPE_I_I);
+        wemit_byte(&body_emit, WOP_RETURN_CALL_INDIRECT);
+        wemit_uleb(&body_emit, WTYPE_V_V);
+        wemit_byte(&body_emit, 0x00); /* table 0 */
+    } else
+        wemit_op(&body_emit, WOP_RETURN);
 }
 
 void

@@ -45,6 +45,14 @@ static uint64_t prof_ins[4][WPROF_PATHS];
 static uint64_t prof_runs[4][WPROF_PATHS];
 static uint64_t prof_events[WPROF_EVENTS];
 
+/* Compiled block run right after another compiled block: the transitions
+   block linking would take, how many go back to the same block, and how many
+   go to the block that followed it last time (a one-entry link would hit). */
+static uint64_t     prof_jj, prof_jj_self, prof_jj_same;
+static codeblock_t *prof_prev;
+
+extern uint64_t wjit_prof_mmu[8];
+
 /* reasons: open addressing on the reason code */
 #    define RSN_SIZE 2048
 typedef struct {
@@ -139,6 +147,18 @@ wjit_prof_account(int path, int mode, uint64_t ins_before, codeblock_t *block, u
         n = wjit_prof_ins - ins_before;
     prof_ins[mode][path] += n;
     prof_runs[mode][path]++;
+    if (path == WPROF_JIT) {
+        if (prof_prev) {
+            prof_jj++;
+            if (prof_prev == block)
+                prof_jj_self++;
+            if (prof_prev->wasm_prof_next == get_block_nr(block))
+                prof_jj_same++;
+            prof_prev->wasm_prof_next = get_block_nr(block);
+        }
+        prof_prev = block;
+    } else
+        prof_prev = NULL;
     if ((path == WPROF_NOJIT) && block) {
         rsn_t *r = rsn_get(rsn, block->wasm_reason ? block->wasm_reason : 0xffffffff);
 
@@ -161,6 +181,9 @@ wjit_profile_reset(void)
     memset(dyn_callouts, 0, sizeof(dyn_callouts));
     memset(prof_callout_ins, 0, sizeof(prof_callout_ins));
     memset(blk_ins, 0, sizeof(blk_ins));
+    memset(wjit_prof_mmu, 0, sizeof(wjit_prof_mmu));
+    prof_jj = prof_jj_self = prof_jj_same = 0;
+    prof_prev = NULL;
 }
 
 static int
@@ -243,7 +266,11 @@ wjit_profile(void)
             o = put(buf, o, cap, "%s\"%s\":%.0f", p ? "," : "", path_names[p], (double) prof_runs[m][p]);
         o = put(buf, o, cap, "}");
     }
-    o = put(buf, o, cap, "},\"events\":{");
+    o = put(buf, o, cap, "},\"links\":{\"jit_jit\":%.0f,\"self\":%.0f,\"same_next\":%.0f}", (double) prof_jj, (double) prof_jj_self, (double) prof_jj_same);
+    o = put(buf, o, cap, ",\"mmu\":{\"flush\":%.0f,\"flush_nopc\":%.0f,\"flush_write\":%.0f,\"read_fill\":%.0f,\"read_evict\":%.0f,\"write_fill\":%.0f,\"write_evict\":%.0f,\"flush_ring3\":%.0f}",
+                (double) wjit_prof_mmu[0], (double) wjit_prof_mmu[1], (double) wjit_prof_mmu[2], (double) wjit_prof_mmu[3],
+                (double) wjit_prof_mmu[4], (double) wjit_prof_mmu[5], (double) wjit_prof_mmu[6], (double) wjit_prof_mmu[7]);
+    o = put(buf, o, cap, ",\"events\":{");
     for (int e = 0; e < WPROF_EVENTS; e++)
         o = put(buf, o, cap, "%s\"%s\":%.0f", e ? "," : "", ev_names[e], (double) prof_events[e]);
 

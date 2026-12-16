@@ -6,11 +6,17 @@
 //   FINESTRA=2560,1080   dimensione della finestra del browser
 //   STATO='{"soloSchermo":true,"rumori":true}'   preferenze del portale per la prova
 //   JITPARAM=soglia,min_istruzioni,max_chiamate   parametri del ricompilatore (build JIT)
+//   Stampa anche il tempo di CPU del thread della CPU emulata (cputempo.mjs, solo Linux): "cpu" in % di un core,
+//   "costo" in ms per secondo emulato, che risente del carico della macchina molto meno della velocità.
+//   ALTERNA=secondi   finestre alternate fra modi del ricompilatore nella stessa partita (MISURA = numero di
+//   finestre; MODI=00,10,11 collegamento dei blocchi e cache di traduzione in ring 3, vedi sotto)
+//   PORTA=9340   prima porta di debug di Chromium (una per variante: per prove in parallelo)
 //   PROFILO=1   con la build -DWJIT_PROFILE: azzera il profilo del ricompilatore all'inizio della misura e lo stampa alla fine
 //   in una variante: "profilo" (predefinito dx33), "gioco" (parte del titolo nella libreria; predefinito il primo "Avvia"),
 //   "tasti": [[secondi dall'avvio, [codici di scansione]], ...] premuti in ordine (es. [[50,[28]]] = Invio a 50 s)
 import { spawn } from 'node:child_process';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import { istantanea, piuOccupato, costo } from './cputempo.mjs';
 const URL0 = process.argv[2] || 'http://127.0.0.1:8486/';
 const ATTESA = Number(process.argv[3] || 45), MISURA = Number(process.argv[4] || 30);
 const VARIANTI = (process.env.VARIANTI ? JSON.parse(process.env.VARIANTI) : [
@@ -25,7 +31,7 @@ const SERIE = (process.env.FOTO_SERIE || '').split(',').map(Number).filter((x) =
 const LOG = !!process.env.LOG; // LOG=1: mostra la console della pagina
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 for (const [n, v] of VARIANTI.entries()) {
-  const PORT = 9340 + n;
+  const PORT = Number(process.env.PORTA || 9340) + n;
   const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'r486-m-'));
   const chrome = spawn('chromium', ['--headless=new', '--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
     `--remote-debugging-port=${PORT}`, `--user-data-dir=${prof}`, `--window-size=${process.env.FINESTRA || '1280,800'}`, '--autoplay-policy=no-user-gesture-required', 'about:blank'], { stdio: 'ignore' });
@@ -64,11 +70,39 @@ for (const [n, v] of VARIANTI.entries()) {
     await sleep(Math.max(0, ATTESA - passati) * 1000);
     await foto('inizio');
     if (process.env.PROFILO) await js('(() => { const m = web86box.module; if (m && m._wjit_profile_reset) m._wjit_profile_reset(); })()');
+    if (process.env.ALTERNA) {
+      // ALTERNA=secondi: nella stessa partita, MISURA finestre che girano fra più modi del ricompilatore;
+      // stampa velocità e costo di ciascuna e le medie per modo. MODI=00,10,11: blocchi con o senza
+      // collegamento (prima cifra; i blocchi si ricompilano, 10 s di assestamento) e cache di traduzione tenuta
+      // o no all'ingresso in ring 3 (seconda cifra), Module._wjit_set_mode. Senza MODI: collegamento acceso
+      // e spento a tempo di esecuzione (Module._wjit_set_link, i blocchi restano), 3 s di assestamento.
+      const L = Number(process.env.ALTERNA), modi = (process.env.MODI || 'L1,L0').split(','), acc = {};
+      for (let k = 0; k < MISURA; k++) {
+        const mo = modi[k % modi.length];
+        if (mo[0] === 'L') await js(`(() => { const m = web86box.module; if (m && m._wjit_set_link) m._wjit_set_link(${mo[1]}); })()`);
+        else await js(`(() => { const m = web86box.module; if (m && m._wjit_set_mode) m._wjit_set_mode(${mo[0]}, ${mo[1]}); })()`);
+        await sleep(mo[0] === 'L' ? 3000 : 10000);
+        // con la build -DWJIT_PROFILE anche le istruzioni dell'ospite per secondo reale (milioni, "mips")
+        await js('(() => { const m = web86box.module; if (m && m._wjit_profile_reset) m._wjit_profile_reset(); })()');
+        const c0 = istantanea(chrome.pid), w = [];
+        for (let i = 0; i < L; i++) { await sleep(1000); w.push(await js('web86box.speedPercent')); }
+        const c = piuOccupato(c0, istantanea(chrome.pid)), med = w.reduce((x, y) => x + y, 0) / w.length;
+        const ins = await js('(() => { const m = web86box.module; if (!m || !m._wjit_profile) return 0; const p = JSON.parse(m.UTF8ToString(m._wjit_profile())); let n = 0; for (const a of Object.values(p.ins)) for (const b of Object.values(a)) n += b; return n; })()');
+        const mips = ins / (c.wall * 1000);
+        (acc[mo] ||= []).push([med, costo(c, med), mips]);
+        console.log(`${v.nome.padEnd(28)} modo ${mo}  ${med.toFixed(0)}%  cpu ${c.pct.toFixed(0)}%  costo ${costo(c, med)} ms/s${mips ? `  ${mips.toFixed(1)} mips` : ''}`);
+      }
+      for (const mo of modi) { const x = acc[mo]; if (x) console.log(`${v.nome.padEnd(28)} modo ${mo} media ${(x.reduce((p, q) => p + q[0], 0) / x.length).toFixed(1)}%  costo ${(x.reduce((p, q) => p + q[1], 0) / x.length).toFixed(0)} ms/s  ${(x.reduce((p, q) => p + q[2], 0) / x.length).toFixed(1)} mips  (${x.length} finestre)`); }
+      continue;
+    }
     const s = [];
+    const cpu0 = istantanea(chrome.pid);
     for (let i = 0; i < MISURA; i++) { await sleep(1000); s.push(await js('web86box.speedPercent')); }
+    const cpu = piuOccupato(cpu0, istantanea(chrome.pid));
     const media = Math.round(s.reduce((a, b) => a + b, 0) / s.length);
     await foto('fine');
-    console.log(`${v.nome.padEnd(28)} media ${String(media).padStart(3)}%  min ${Math.min(...s)}%  max ${Math.max(...s)}%   ${await js('document.title.split(" - ").slice(3,5).join(" ")')}`);
+    // cpu: % di un core usata dal thread della CPU emulata; costo: ms di quella CPU per secondo emulato
+    console.log(`${v.nome.padEnd(28)} media ${String(media).padStart(3)}%  min ${Math.min(...s)}%  max ${Math.max(...s)}%  cpu ${cpu.pct.toFixed(0)}%  costo ${costo(cpu, media)} ms/s  tutti ${cpu.tot_pct.toFixed(0)}% ${costo(cpu, media, true)} ms/s   ${await js('document.title.split(" - ").slice(3,5).join(" ")')}`);
     // Statistiche del ricompilatore (solo nelle build con il backend WebAssembly).
     const jit = await js('(() => { const m = web86box.module; return m && m._wjit_stats ? m.UTF8ToString(m._wjit_stats()) : ""; })()');
     if (jit) console.log(`${''.padEnd(28)} jit ${jit}`);
