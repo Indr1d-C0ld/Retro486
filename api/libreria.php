@@ -1,21 +1,23 @@
 <?php
 // Voci della libreria aggiunte dal portale (dati/libreria-utente.json): quelle di serie stanno in
 // dati/libreria.json, che deploy/pubblica-dati.sh riscrive.
-// PUT                      l'elenco completo delle voci personali (JSON: array).
+// PUT                      l'elenco completo delle voci personali (JSON: array; X-Versione: vedi _comune.php).
 // PUT ?copertina=<id>      l'immagine di copertina di una voce (png, jpeg, webp, gif; max 2 MB).
 require __DIR__ . '/_comune.php';
 metodo('PUT');
 cartella('.');
 
 if (isset($_GET['copertina'])) {
-    $id = nome_sicuro((string) $_GET['copertina'], '/^[A-Za-z0-9_-]{1,40}$/');
+    $id = nome_sicuro(param('copertina'), '/^[A-Za-z0-9_-]{1,40}$/');
     $dir = cartella('libreria');
     $tmp = ricevi_corpo($dir, 2 << 20);
     $info = @getimagesize($tmp);
     $ext = [IMAGETYPE_PNG => 'png', IMAGETYPE_JPEG => 'jpg', IMAGETYPE_WEBP => 'webp', IMAGETYPE_GIF => 'gif'][$info[2] ?? 0] ?? null;
     if (!$ext) { unlink($tmp); errore('Immagine non riconosciuta (png, jpeg, webp, gif)'); }
-    foreach (glob("$dir/$id.*") ?: [] as $vecchia) unlink($vecchia);
-    rename($tmp, "$dir/$id.$ext");
+    con_lucchetto(function () use ($dir, $id, $ext, $tmp) {
+        foreach (glob("$dir/$id.*") ?: [] as $vecchia) unlink($vecchia);
+        if (!rename($tmp, "$dir/$id.$ext")) errore('Salvataggio della copertina non riuscito', 500);
+    });
     rispondi(['ok' => true, 'file' => "$id.$ext"]);
 }
 
@@ -35,8 +37,14 @@ foreach ($voci as $v) {
     if (isset($v['anno']) && (int) $v['anno'] >= 1975 && (int) $v['anno'] <= 2100) $p['anno'] = (int) $v['anno'];
     $pulite[] = $p;
 }
-json_atomico(DATI . '/libreria-utente.json', $pulite);
-// copertine rimaste senza voce
-$usate = array_filter(array_column($pulite, 'copertina'));
-foreach (glob(DATI . '/libreria/u*.*') ?: [] as $f) if (!in_array(basename($f), $usate, true)) unlink($f);
-rispondi(['ok' => true, 'voci' => count($pulite)]);
+$file = DATI . '/libreria-utente.json';
+controlla_versione($file);
+$v = con_lucchetto(function () use ($file, $pulite) {
+    controlla_versione($file);
+    json_atomico($file, $pulite);
+    // copertine rimaste senza voce
+    $usate = array_filter(array_column($pulite, 'copertina'));
+    foreach (glob(DATI . '/libreria/u*.*') ?: [] as $f) if (!in_array(basename($f), $usate, true)) unlink($f);
+    return versione($file);
+});
+rispondi(['ok' => true, 'voci' => count($pulite), 'mtime' => $v]);

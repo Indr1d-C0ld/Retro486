@@ -176,7 +176,8 @@ function copyTree(src, dest) {
 
 function setCfg(volPath, key, value) {
   const text = vol.readText(volPath);
-  const re = new RegExp(`^(\\s*${key}\\s*=\\s*).*$`, 'mi');
+  const k = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`^([^\\S\\r\\n]*${k}[^\\S\\r\\n]*=[^\\S\\r\\n]*)[^\\r\\n]*`, 'mi'); // resta sulla sua riga anche col valore vuoto
   vol.writeFile(volPath, re.test(text) ? text.replace(re, `$1${value}`) : `${text.trimEnd()}\r\n ${key} = ${value}\r\n`);
 }
 

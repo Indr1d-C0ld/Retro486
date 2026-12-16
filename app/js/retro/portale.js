@@ -385,7 +385,9 @@ async function pannelloConfigura() {
 async function salvaProfiliServer() {
   const personali = app.profili.filter((p) => !p.predefinito).map(({ _extraTemp, ...p }) => p);
   if (!app.admin) { scriviLocale(PROFILI_LOCALI, personali); return; }
-  try { await S.salvaProfili(personali); } catch (e) { messageBox({ title: 'Retro486', kind: 'warning', text: `Profilo salvato solo in questa pagina: il server non risponde.\n${e.message}` }); }
+  try { await S.salvaProfili(personali); } catch (e) {
+    messageBox({ title: 'Retro486', kind: 'warning', text: e.conflitto ? `Profilo non salvato sul server: ${e.message}` : `Profilo salvato solo in questa pagina: ${messaggioErrore(e)}` });
+  }
 }
 
 // ---------------------------------------------------------------- HARD DISK
@@ -597,10 +599,21 @@ async function pannelloDisco() {
           !app.admin ? null : pulsante([pix('save'), 'Salva l\'hard disk sul server'], async () => {
             if (app.disco?.modificato && !(await confirm('Ci sono modifiche non ancora scritte sul disco: salvarle prima?', { title: 'Retro486', yes: 'Sì', no: 'No' }))) return;
             if (app.disco?.modificato) await app.disco.salva();
-            const pd = progressDialog('Salvataggio sul server', 'Comprimo...');
-            try { await S.caricaDisco('c', (d, t, f) => pd.update(t ? d / t : 0, f === 'invio' ? `Invio: ${formatSize(d)} di ${formatSize(t)}` : 'Comprimo...')); }
-            catch (er) { pd.close(); messageBox({ title: 'Retro486', kind: 'error', text: er.message }); return; }
-            pd.close(); app.srv = await S.stato(); app.mostra('disco');
+            const invia = async (forza) => {
+              const pd = progressDialog('Salvataggio sul server', 'Comprimo...');
+              try { await S.caricaDisco('c', (d, t, f) => pd.update(t ? d / t : 0, f === 'invio' ? `Invio: ${formatSize(d)} di ${formatSize(t)}` : 'Comprimo...'), { forza }); pd.close(); return true; }
+              catch (er) {
+                pd.close();
+                if (er.conflitto && !forza) {
+                  if (await confirm('Dopo che questo browser ha scaricato l\'hard disk, un altro dispositivo ne ha salvato una versione sul server. Salvando adesso quella versione viene sostituita (resta fra le copie di sicurezza del server).', { title: 'Retro486', yes: 'Sostituisci', no: 'Annulla' })) return invia(true);
+                  return false;
+                }
+                messageBox({ title: 'Retro486', kind: 'error', text: `Salvataggio non riuscito: ${messaggioErrore(er)}` });
+                return false;
+              }
+            };
+            if (!(await invia(false))) return;
+            app.srv = await S.stato(); app.mostra('disco');
           }),
           app.srv.offline ? null : pulsante('Riscarica dal server', async () => {
             if (!(await confirm(app.admin ? 'Sostituire l\'hard disk di questo browser con quello del server? Le modifiche locali si perdono.' : 'Sostituire il tuo hard disk con quello del server? Giochi aggiunti, salvataggi e file di questo browser si perdono.', { title: 'Retro486', yes: 'Sostituisci', no: 'Annulla' }))) return;
@@ -716,15 +729,17 @@ async function installaPacchetto({ nome, titolo, cartella, dopo = null, fatto })
   try {
     const r = await fetch(`dati/pacchetti/${encodeURIComponent(nome)}.zip`, { cache: 'no-store' });
     if (!r.ok) throw new Error(`pacchetto non disponibile (HTTP ${r.status})`);
-    const file = (await readZip(await r.arrayBuffer())).filter((f) => !f.name.endsWith('/'));
+    const voci = await readZip(await r.arrayBuffer());
+    const file = voci.filter((f) => !f.dir);
     const byte = file.reduce((t, f) => t + f.size, 0);
     if (byte + file.length * v.clusterBytes > v.freeBytes) throw new Error(`spazio insufficiente su C: servono ${formatSize(byte)}, liberi ${formatSize(v.freeBytes)}`);
     for (const [i, f] of file.entries()) {
       if (i % 8 === 0) pd.update(i / file.length, `${f.name} (${i + 1} di ${file.length})`);
       const parti = f.name.split('/');
       v.mkdirp(`\\${parti.slice(0, -1).join('\\')}`);
-      v.writeFile(`\\${parti.join('\\')}`, await f.read());
+      v.writeFile(`\\${parti.join('\\')}`, await f.read(), f.mtime ? { when: f.mtime } : {});
     }
+    for (const d of voci.filter((f) => f.dir)) v.mkdirp(`\\${d.name.split('/').filter(Boolean).join('\\')}`); // cartelle vuote
     dopo?.(v);
     pd.update(1, 'Scrivo sul disco...');
     await app.disco.salva();
@@ -776,11 +791,13 @@ function albero83(file) {
       const d = dirs.get(chiave);
       const ultima = i === parti.length - 1;
       const sotto = `${chiave}/${seg}`;
-      if (!ultima && dirs.has(sotto)) { chiave = sotto; continue; }
+      const cartella = !ultima || f.dir;
+      if (cartella && dirs.has(sotto)) { chiave = sotto; continue; }
       const n = sanitizeName(seg, d.presi);
       d.presi.add(n);
       const p = d.p ? `${d.p}\\${n}` : n;
-      if (ultima) out[p] = f; else { dirs.set(sotto, { p, presi: new Set() }); chiave = sotto; }
+      if (cartella) { dirs.set(sotto, { p, presi: new Set() }); chiave = sotto; }
+      if (ultima) out[p] = f;
     }
   }
   return out;
@@ -826,14 +843,16 @@ async function schedaGioco(voce = null) {
     const [f] = await pickFiles({ accept: '.zip,application/zip' });
     if (!f) return;
     try {
-      let file = readZip(await f.arrayBuffer()).map((e) => ({ ...e, rel: e.name }));
+      // __MACOSX/ e .DS_Store sono scarti degli archivi fatti su Mac
+      let file = readZip(await f.arrayBuffer()).map((e) => ({ ...e, rel: e.name }))
+        .filter((e) => !/(^|\/)(__MACOSX\/|\.DS_Store$)/.test(e.rel));
       // una sola cartella in cima all'archivio: si entra dentro
       const cime = new Set(file.map((e) => e.rel.split('/')[0]));
-      if (cime.size === 1 && file.every((e) => e.rel.includes('/'))) file = file.map((e) => ({ ...e, rel: e.rel.slice(e.rel.indexOf('/') + 1) }));
-      if (!file.length) throw new Error('archivio vuoto');
+      if (cime.size === 1 && file.every((e) => e.rel.includes('/'))) file = file.map((e) => ({ ...e, rel: e.rel.slice(e.rel.indexOf('/') + 1) })).filter((e) => e.rel);
+      if (!file.some((e) => !e.dir)) throw new Error('archivio vuoto');
       zip = { nome: f.name, file };
       const byte = file.reduce((a, e) => a + e.size, 0);
-      statoZip.textContent = `${f.name}: ${file.length} file, ${formatSize(byte)} (liberi su C: ${formatSize(v.freeBytes)})`;
+      statoZip.textContent = `${f.name}: ${file.filter((e) => !e.dir).length} file, ${formatSize(byte)} (liberi su C: ${formatSize(v.freeBytes)})`;
       const base = f.name.replace(/\.zip$/i, '');
       if (!cartella.value) cartella.value = sanitizeName(base).split('.')[0];
       if (!titolo.value) titolo.value = base.replace(/[_.]+/g, ' ');
@@ -871,7 +890,10 @@ async function schedaGioco(voce = null) {
         v.mkdirp(percorso);
         for (const [i, n] of nomi.entries()) {
           pd.update(i / nomi.length, `${n} (${i + 1} di ${nomi.length})`);
-          v.writeTree(percorso, { [n]: await tree[n].read() });
+          const e = tree[n], parti = n.split('\\');
+          if (e.dir) { v.mkdirp(`${percorso}\\${n}`); continue; }
+          if (parti.length > 1) v.mkdirp(`${percorso}\\${parti.slice(0, -1).join('\\')}`);
+          v.writeFile(`${percorso}\\${n}`, await e.read(), e.mtime ? { when: e.mtime } : {});
         }
         pd.update(1, 'Scrivo sul disco...');
         await app.disco.salva();
@@ -882,6 +904,7 @@ async function schedaGioco(voce = null) {
         return false;
       } finally { pd.close(); }
     }
+    const primaX = voce ? { ...voce } : null; // per tornare indietro se il server rifiuta la modifica
     Object.assign(x, { titolo: titolo.value.trim(), sottotitolo: sottotitolo.value.trim(), editore: editore.value.trim(), genere: genere.value.trim(),
       anno: Number(anno.value) || undefined, cartella: `C:${percorso}`, avvio: `${avvio.value}${argomenti.value.trim() ? ` ${argomenti.value.trim()}` : ''}`,
       profilo: profiloSel.value || undefined, note: note.value.trim() });
@@ -892,6 +915,7 @@ async function schedaGioco(voce = null) {
       await salvaLibreria();
     } catch (e) {
       if (nuovo) app.srv.libreria = (app.srv.libreria || []).filter((y) => y !== x);
+      else if (primaX) { for (const k of Object.keys(x)) delete x[k]; Object.assign(x, primaX); }
       errore.textContent = `Il server non ha salvato la scheda: ${e.message}`;
       return false;
     }
@@ -1059,6 +1083,7 @@ async function accendiDavvero({ voce = null, hwTemp = null } = {}) {
   if (app.disco?.modificato && await confirm('L\'esplora-disco ha modifiche non salvate. Scriverle sul disco prima di accendere?', { title: 'Retro486', yes: 'Scrivi', no: 'Scarta' })) await app.disco.salva();
   app.disco = null;
   await preparaAvvio({ voce, profilo: p });
+  S.segnaModificato(); // da qui scrive la macchina: la copia locale non si può più dire allineata al server
   avanzamento(null, 0.15);
   await S.preparaNvr(p.hw.machine, app.srv);
   avanzamento(null, 0.2);

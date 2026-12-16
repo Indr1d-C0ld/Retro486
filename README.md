@@ -48,7 +48,7 @@ dischi, profili e supporti.
 | **Monitor** | CRT in WebGL2 (curvatura, scanline, maschera dei fosfori, bloom, persistenza...) con ripiego su Canvas 2D senza GPU; cornice sempre in 4:3, solo schermo, schermo intero, rumori d'epoca |
 | **Server** | Apache + PHP 8.4 su Balthasar: hard disk compresso (6,5 MB), copia di fabbrica, profili, CMOS, floppy e CD; sito aperto, scritture solo per l'admin (Basic Auth) |
 | **Browser** | Chrome, Edge, Firefox recenti per computer: servono SharedArrayBuffer (la pagina è isolata con COOP/COEP) e l'Origin Private File System. La build è a 32 bit e non chiede memory64; Safari non è stato provato |
-| **Versione** | 0.7.0 (dicembre 2026): il ricompilatore accelera anche Windows 3.11 e i giochi a 32 bit, vedi [Versioni](#versioni) |
+| **Versione** | 0.7.1 (dicembre 2026): dati più al sicuro (ZIP controllati, FAT, due schede, due dispositivi admin) e pubblicazione più robusta; dalla 0.7.0 il ricompilatore accelera anche Windows 3.11 e i giochi a 32 bit. Vedi [Versioni](#versioni) |
 
 ## Immagini
 
@@ -136,8 +136,12 @@ di una cartella già presente in `C:\GIOCHI`, per esempio di un gioco installato
 Le schede aggiunte così stanno sul server in `dati/libreria-utente.json` (`api/libreria.php`), a parte
 da quelle di serie, e si modificano o tolgono dalla loro card. I file del gioco finiscono nella copia
 del disco di quel browser: per averli sugli altri dispositivi va salvato il disco sul server da
-HARD DISK. Limiti: ZIP senza password, niente ZIP64, la configurazione audio del gioco (il suo
-SETUP o INSTALL) si fa una volta dentro MS-DOS.
+HARD DISK. Ogni file letto dall'archivio passa il controllo di lunghezza e CRC-32: uno ZIP rovinato
+dà un errore invece di file sbagliati sul disco. Le cartelle vuote dell'archivio (SAVE, TEMP...) e le
+date dei file restano; `__MACOSX/` e `.DS_Store` degli archivi fatti su Mac si scartano. Limiti: ZIP
+senza password, niente ZIP64, solo i metodi "memorizzato" e "deflate" (gli archivi PKZIP 1.x con
+Implode o Shrink vengono rifiutati subito), la configurazione audio del gioco (il suo SETUP o INSTALL)
+si fa una volta dentro MS-DOS.
 
 ## General MIDI
 
@@ -182,7 +186,9 @@ originale (`app/js/retro/windows.js`):
 | sintetizzatore MIDI con MPU-401 | MIDI su MPU-401 a 330h (MT-32 o General MIDI) |
 
 Il profilo *Postazione Windows 3.11* ha la ET4000/W32, la SB16 e il General MIDI. Un driver video
-installato a mano dentro Windows (per esempio quello della S3) non viene toccato. Sul CD manca
+installato a mano dentro Windows (per esempio quello della S3) non viene toccato, e lo stesso vale per
+l'audio: se dentro Windows si sceglie un altro driver per `Wave`, `MIDI` o `MIDI1`, il portale lo lascia
+com'è anche cambiando profilo. Sul CD manca
 `TADA.WAV`: all'avvio suona `CHIMES.WAV`.
 
 Il pacchetto si prepara su Melchior dal CD (non è nel repository):
@@ -224,6 +230,13 @@ L'admin entra con *Accedi* nella barra di stato: `api/accedi.php` chiede l'accou
 ricontrollano (`admin()` in `api/_comune.php`). *ADMIN · Esci* riporta il portale in modalità ospite.
 Prova: `node tools/dev/prova-ospite.mjs`.
 
+**Due dispositivi admin.** Ogni scrittura manda l'`mtime` del file che il portale aveva letto
+(`X-Versione`). Se nel frattempo un altro dispositivo ha salvato hard disk, libreria o profili, il
+server risponde 409 invece di cancellare quelle modifiche: per l'hard disk il portale chiede se
+sostituirle comunque (la versione dell'altro resta fra le copie di sicurezza), per libreria e profili
+chiede di ricaricare la pagina. Le scritture che rileggono un file (rotazione delle copie, etichette,
+elenchi JSON) passano una alla volta, e un JSON del server danneggiato non viene mai sovrascritto.
+
 ## Durante il gioco
 
 Nella barra sopra il monitor: **Rumori** (accensione, ventola, testine dell'hard disk, floppy e CD,
@@ -263,7 +276,16 @@ l'ISO dalla copia originale. `prepara-dati.sh` copia poi l'ISO in `data/media`.
 
 Il risultato pesa 247 MB e, compresso, 6,5 MB: il browser lo scarica alla prima accensione e lo tiene
 nell'Origin Private File System. `app/js/fat.js` (FAT12/16, lettura e scrittura) è lo stesso modulo in Node
-e nel browser.
+e nel browser. Segna i blocchi da 64 KB che modifica, e il portale riscrive solo quelli
+(`app/js/retro/disco.js`), senza tenere in memoria una seconda copia del disco. Prima di scrivere
+controlla che nessun'altra scheda (un altro portale aperto, o la macchina accesa) abbia cambiato il
+disco nel frattempo: in quel caso non scrive nulla e chiede di ricaricare la pagina.
+
+Il FAT legge e cancella anche i nomi che il DOS ammette ma che non si possono digitare come 8.3
+(minuscole accentate, spazi, caratteri grafici della code page 437), rifiuta come nomi `.`, `..` e
+i dispositivi (CON, NUL, COM1...), mantiene sola lettura, nascosto e sistema quando sovrascrive un
+file, e tratta una directory danneggiata (cluster 0, o che contiene sé stessa) come vuota invece di
+scambiarla per la radice.
 
 **Tornare indietro.** Tre reti di sicurezza, tutte nel pannello HARD DISK:
 
@@ -459,7 +481,8 @@ Ogni versione pubblicata ha il suo tag su GitHub (`v0.X.Y`) e un post nel diario
 
 | Versione | Data | Novità |
 |---|---|---|
-| **0.7.0** | 16/12/2026 | Il ricompilatore compila anche i blocchi con chiamate all'interprete: Windows 3.11 dal 59-61% al 69-85%, FTA2 dal 55-58% al 70-83%, Larry 3 sempre al 100%; oracolo esteso e build di profilo (`-DWJIT_PROFILE`). Le copie di sicurezza dell'hard disk sul server si scaricano solo con l'account admin |
+| **0.7.1** | 16/12/2026 | Correzioni minori dall'audit, dati e server: ZIP con controllo di CRC e lunghezze, cartelle vuote e date; driver audio scelti dentro Windows rispettati; FAT con nomi non digitabili, `.`/`..` e dispositivi rifiutati, attributi conservati, directory danneggiate innocue; il disco nel browser senza seconda copia in memoria e protetto da altre schede; 409 quando un altro dispositivo admin ha salvato; scritture del server una alla volta e mai su JSON danneggiati; solo immagini di floppy e CD fra i supporti; cache di Apache e impronta anche su `86Box.mjs`; pubblicazione con controlli e verifica che non scrive |
+| 0.7.0 | 16/12/2026 | Il ricompilatore compila anche i blocchi con chiamate all'interprete: Windows 3.11 dal 59-61% al 69-85%, FTA2 dal 55-58% al 70-83%, Larry 3 sempre al 100%; oracolo esteso e build di profilo (`-DWJIT_PROFILE`). Le copie di sicurezza dell'hard disk sul server si scaricano solo con l'account admin |
 | 0.6.1 | 15/12/2026 | Faery Tale Adventure II in italiano nella Libreria, con i dati su CD; repository pubblico. Correzioni dall'audit: il FAT non perde file se il disco si riempie, nomi con accenti e nomi riservati, download dei CD a flusso con controllo dello spazio, accensione protetta da errori e doppi avvii, la libreria scorre su schermi piccoli, pacchetti dei giochi di serie installabili dalla Libreria, upload del disco controllato sul server |
 | 0.6.0 | 27/11/2026 | Sito aperto a tutti: ognuno gioca con il suo hard disk nel browser; scrive sul server solo l'admin (*Accedi*) |
 | 0.5.1 | 25/11/2026 | Impronta della build nell'indirizzo di `86Box.wasm`: niente più blocchi all'avvio per un emulatore vecchio nella cache |
@@ -566,6 +589,11 @@ ln -sfn ../data dist/dati
 php -S 127.0.0.1:8486 -t dist tools/dev/router.php
 ```
 
+`tools/dev/router.php` aggiunge COOP/COEP e imita le regole di Apache: risponde solo a `localhost`,
+serve solo file dentro `dist/` e `dati/`, esegue PHP solo in `api/` (mai `_comune.php`) e non serve i
+file nascosti o temporanei di `dati/`. In locale si è admin senza password (`R486_OSPITE=1` per
+provare da ospite): non va esposto sulla rete.
+
 Screenshot del README: `node tools/dev/screenshot.mjs` (Chromium headless con WebGL software). Prove: `prova-joystick`,
 `prova-libreria`, `prova-midi`, `prova-scambio`, `prova-windows`, `prova-fabbrica`, `prova-ospite` in `tools/dev/`.
 
@@ -585,8 +613,24 @@ bash deploy/pubblica.sh
 ```
 
 Poi, a ogni modifica: `bash deploy/pubblica.sh`. La cartella `dati/` sul server non viene mai toccata dalla
-pubblicazione del sito; `pubblica-dati.sh` non sovrascrive l'hard disk del server se non con `--forza`.
-Utenti: `sudo htpasswd /etc/apache2/.htpasswd-retro486 <utente>` su Balthasar.
+pubblicazione del sito; `pubblica-dati.sh` non sovrascrive l'hard disk del server se non con `--forza`,
+né la copia di fabbrica se non con `--fabbrica` (prima ne lascia una copia `*.prima-di-forza-<data>`),
+aggiunge le etichette dei supporti che sul server mancano senza cancellare le altre e avvisa se
+l'hard disk del server non contiene un gioco della libreria.
+
+`pubblica.sh` si ferma se la cartella di destinazione non è quella di Retro486 (il `--delete` di rsync
+non può cancellare un altro sito) o se mancano le ROM della MT-32 (`--senza-mt32` per pubblicare lo
+stesso). Pubblica il codice scrivibile solo dal proprietario (il gruppo `www-data` scrive solo in
+`dati/`) e alla fine verifica senza scrivere nulla:
+- la pagina risponde 200;
+- il commit in `version.json` letto dal sito è quello appena pubblicato;
+- una scrittura senza password riceve 401, come le copie di sicurezza dell'hard disk;
+- c'è l'isolamento COOP/COEP;
+- la configurazione di Apache sul server è quella del repository.
+
+Stampa `PUBBLICATO` oppure l'elenco di ciò che non torna. L'installatore controlla la configurazione
+con `apache2ctl configtest` e, se non passa, rimette quella di prima. Utenti:
+`sudo htpasswd -B /etc/apache2/.htpasswd-retro486 <utente>` su Balthasar (bcrypt).
 
 ## Grafica
 

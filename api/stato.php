@@ -33,15 +33,19 @@ $fabbrica = is_file(DATI . '/dischi/fabbrica/c.img.gz') ? ['file' => 'fabbrica/c
 
 $nvr = array_map(fn($f) => basename($f, '.nvr'), glob(DATI . '/nvr/*.nvr') ?: []);
 $versione = leggi_json(__DIR__ . '/../version.json', []);
+$utente = leggi_json(DATI . '/libreria-utente.json', []);
+$serie = leggi_json(DATI . '/libreria.json', ['voci' => []])['voci'] ?? [];
 
 rispondi([
     'versione' => isset($versione['version']) ? "v{$versione['version']} ({$versione['commit']})" : '',
     'dischi' => $dischi,
-    'libreria' => array_merge(leggi_json(DATI . '/libreria.json', ['voci' => []])['voci'] ?? [], leggi_json(DATI . '/libreria-utente.json', [])),
+    'libreria' => array_merge(is_array($serie) ? array_values($serie) : [], array_values($utente)),
     'profili' => leggi_json(DATI . '/profili.json', []),
     'media' => $media,
     'nvr' => $nvr,
     'sviluppo' => PHP_SAPI === 'cli-server',
     'pacchetti' => (object) $pacchetti,
     'fabbrica' => $fabbrica,
+    // per X-Versione: l'mtime dei file che il portale potrebbe riscrivere
+    'versioni' => ['profili' => versione(DATI . '/profili.json'), 'libreria' => versione(DATI . '/libreria-utente.json')],
 ]);

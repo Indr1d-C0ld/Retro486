@@ -36,6 +36,7 @@ export function expandSzdd(b) {
       }
     }
   }
+  if (o < size) throw new Error(`SZDD troncato: ${o} byte invece di ${size}`);
   return { data: out, missing };
 }
 
@@ -190,7 +191,7 @@ export function expandKwaj(b) {
     case 0: data = b.slice(dataOff); break;
     case 1: data = b.slice(dataOff).map((x) => x ^ 0xff); break;
     case 2: data = lzss(b, dataOff, size, 4096 - 18); break;
-    case 3: data = kwajLzh(b, dataOff, size ?? 0); break;
+    case 3: if (size == null) throw new Error('KWAJ senza lunghezza: non supportato'); data = kwajLzh(b, dataOff, size); break;
     default: throw new Error(`KWAJ: metodo ${method} non supportato`);
   }
   if (size != null && data.length > size) data = data.subarray(0, size);

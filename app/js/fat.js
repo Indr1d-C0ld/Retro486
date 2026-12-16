@@ -9,6 +9,9 @@
 // lettura e cancellate insieme alla voce corta a cui appartengono.
 
 const SECTOR = 512;
+// Blocchi da 64 KB toccati dalle modifiche (vol.sporchi, se il chiamante lo crea): chi tiene
+// l'immagine in un file riscrive solo quelli, senza tenerne una seconda copia per confronto.
+export const BLOCCO = 65536;
 
 export const ATTR = { RO: 0x01, HIDDEN: 0x02, SYSTEM: 0x04, LABEL: 0x08, DIR: 0x10, ARCHIVE: 0x20, LFN: 0x0f };
 
@@ -35,14 +38,18 @@ function a437(c) {
   return [...nuda].every((x) => ASCII_OK.test(x)) ? nuda : '';
 }
 
+// nomi dei dispositivi: il DOS non aprirebbe né cancellerebbe un file che si chiama così
+const RISERVATI = /^(CON|PRN|AUX|NUL|CLOCK\$|COM[1-4]|LPT[1-3])$/;
+
 export function toShortName(name) {
   const up = String(name).toUpperCase();
-  if (up === '.' || up === '..') return up.padEnd(11, ' ');
+  // "." e ".." esistono solo come voci delle directory, scritte da mkdir: non sono nomi di file
   const dot = up.lastIndexOf('.');
   const base = dot > 0 ? up.slice(0, dot) : up;
   const ext = dot > 0 ? up.slice(dot + 1) : '';
   if (!base || base.length > 8 || ext.length > 3 || !VALID.test(base) || (ext && !VALID.test(ext)))
     throw new Error(`Nome non valido per MS-DOS (8.3): ${name}`);
+  if (RISERVATI.test(base)) throw new Error(`Nome riservato a un dispositivo del DOS: ${name}`);
   return base.padEnd(8, ' ') + ext.padEnd(3, ' ');
 }
 
@@ -65,7 +72,7 @@ export function sanitizeName(name, taken = new Set()) {
   base = [...base].map(a437).join('') || 'FILE';
   ext = [...ext].map(a437).join('').slice(0, 3);
   // nomi riservati ai dispositivi: il DOS non aprirebbe né cancellerebbe il file
-  if (/^(CON|PRN|AUX|NUL|CLOCK\$|COM[1-4]|LPT[1-3])$/.test(base)) base = `${base.slice(0, 7)}_`;
+  if (RISERVATI.test(base)) base = `${base.slice(0, 7)}_`;
   let cand = (base.slice(0, 8) + (ext ? '.' + ext : ''));
   for (let n = 1; taken.has(cand); n++) {
     const tail = `~${n}`;
@@ -94,7 +101,8 @@ export function encode437(str) {
   return out.subarray(0, i);
 }
 
-function dosDateTime(d = new Date()) {
+function dosDateTime(d) {
+  if (!(d instanceof Date) || isNaN(d)) d = new Date();
   const y = Math.max(1980, d.getFullYear());
   return {
     date: ((y - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate(),
@@ -191,6 +199,12 @@ export class FatVolume {
     this.eoc = this.fat16 ? 0xfff8 : 0xff8;
     this.label = decode437(b.subarray(43, 54)).trimEnd();
     this._hint = 2;
+    this.sporchi = null; // Set di indici di blocco, se qualcuno vuole sapere cosa è cambiato
+  }
+
+  _segna(o, n = 1) {
+    if (!this.sporchi) return;
+    for (let b = Math.floor(o / BLOCCO), f = Math.floor((o + n - 1) / BLOCCO); b <= f; b++) this.sporchi.add(b);
   }
 
   // ---- tabella FAT --------------------------------------------------------
@@ -206,8 +220,9 @@ export class FatVolume {
   fatSet(n, val) {
     for (let f = 0; f < this.nfats; f++) {
       const base = this.fatStart + f * this.spf * SECTOR;
-      if (this.fat16) { w16(this.img, base + n * 2, val); continue; }
+      if (this.fat16) { w16(this.img, base + n * 2, val); this._segna(base + n * 2, 2); continue; }
       const o = base + Math.floor(n * 1.5);
+      this._segna(o, 2);
       const v = u16(this.img, o);
       w16(this.img, o, n & 1 ? (v & 0x000f) | (val << 4) : (v & 0xf000) | (val & 0xfff));
     }
@@ -236,7 +251,8 @@ export class FatVolume {
   get totalBytes() { return this.clusters * this.clusterBytes; }
 
   // Alloca `count` cluster, contigui se possibile, e li concatena.
-  allocate(count, { contiguousFrom = null } = {}) {
+  // contiguous: la corsa contigua è obbligatoria (IO.SYS e MSDOS.SYS), altrimenti errore.
+  allocate(count, { contiguousFrom = null, contiguous = false } = {}) {
     if (!count) return [];
     const got = [];
     const max = this.clusters + 2;
@@ -246,6 +262,7 @@ export class FatVolume {
       if (this.fatGet(c) === 0) { if (!run) runStart = c; run++; } else run = 0;
     }
     if (run >= count) for (let i = 0; i < count; i++) got.push(runStart + i);
+    else if (contiguous) throw new Error('Nessuno spazio contiguo abbastanza grande');
     else {
       for (let c = this._hint; got.length < count && c < max; c++) if (this.fatGet(c) === 0) got.push(c);
       for (let c = 2; got.length < count && c < this._hint; c++) if (this.fatGet(c) === 0 && !got.includes(c)) got.push(c);
@@ -285,7 +302,7 @@ export class FatVolume {
     return {
       slot: o,
       raw,
-      name: rawToName(raw[0] === '\u0005' ? '\xe5' + raw.slice(1) : raw),
+      name: rawToName(raw[0] === '\u0005' ? cp437[0xe5] + raw.slice(1) : raw),
       attr,
       isDir: !!(attr & ATTR.DIR),
       cluster: u16(img, o + 26),
@@ -310,14 +327,31 @@ export class FatVolume {
     return out;
   }
 
+  // Trova una voce in una directory. Prima per nome com'è sul disco (minuscole accentate, spazi,
+  // caratteri grafici della 437: nomi che il DOS accetta ma toShortName no), poi come nome 8.3.
+  _trova(cluster, nome) {
+    const voci = this.readDir(cluster, { all: true }).filter((e) => !(e.attr & ATTR.LABEL));
+    const esatta = voci.find((e) => e.name === nome);
+    if (esatta) return esatta;
+    let want;
+    try { want = toShortName(nome); } catch (e) { return undefined; }
+    return voci.find((e) => e.raw === want);
+  }
+
+  // Le voci di una directory. Una sottodirectory con cluster 0 o 1 è danneggiata: vuota, non la root.
+  _figli(dir) {
+    if (!dir.root && dir.cluster < 2) return [];
+    return this.readDir(dir.cluster);
+  }
+
   // Risolve un percorso: restituisce la voce (o la root, come pseudo-voce).
   lookup(path) {
     const parts = splitPath(path);
     let cur = { name: '\\', isDir: true, cluster: 0, attr: ATTR.DIR, root: true };
     for (const p of parts) {
       if (!cur.isDir) return null;
-      const want = toShortName(p);
-      const next = this.readDir(cur.cluster, { all: true }).find((e) => e.raw === want && !(e.attr & ATTR.LABEL));
+      if (!cur.root && cur.cluster < 2) return null;
+      const next = this._trova(cur.cluster, p);
       if (!next) return null;
       if (next.name === '..' && next.cluster === 0) cur = { name: '\\', isDir: true, cluster: 0, attr: ATTR.DIR, root: true };
       else cur = next;
@@ -331,13 +365,16 @@ export class FatVolume {
     const d = this.lookup(path);
     if (!d) throw new Error(`Percorso inesistente: ${path}`);
     if (!d.isDir) throw new Error(`Non è una directory: ${path}`);
-    return this.readDir(d.cluster).sort((a, b) => (b.isDir - a.isDir) || a.name.localeCompare(b.name));
+    return this._figli(d).sort((a, b) => (b.isDir - a.isDir) || a.name.localeCompare(b.name));
   }
 
   // Albero completo { name, path, isDir, size, children }
   tree(path = '\\', depth = Infinity) {
+    const visti = new Set(); // una directory che contiene sé stessa (disco rovinato) non manda in loop
     const walk = (dirEntry, p, d) => {
-      const children = d <= 0 ? null : this.readDir(dirEntry.cluster)
+      const ciclo = !dirEntry.root && visti.has(dirEntry.cluster);
+      visti.add(dirEntry.cluster);
+      const children = d <= 0 ? null : ciclo ? [] : this._figli(dirEntry)
         .sort((a, b) => (b.isDir - a.isDir) || a.name.localeCompare(b.name))
         .map((e) => {
           const cp = (p === '\\' ? '\\' : p + '\\') + e.name;
@@ -380,11 +417,13 @@ export class FatVolume {
     this.fatSet(chain[chain.length - 1], nc);
     const base = this.clusterOffset(nc);
     this.img.fill(0, base, base + this.clusterBytes);
+    this._segna(base, this.clusterBytes);
     return base;
   }
 
   _writeEntry(o, { raw, attr, cluster, size, when }) {
     const img = this.img;
+    this._segna(o, 32);
     img.fill(0, o, o + 32);
     img.set(encode437(raw), o);
     if (img[o] === 0xe5) img[o] = 0x05;
@@ -401,14 +440,19 @@ export class FatVolume {
     if (!parts.length) throw new Error('Percorso vuoto');
     const name = parts.pop();
     const parent = this.lookup('\\' + parts.join('\\'));
-    if (!parent || !parent.isDir) throw new Error(`Directory inesistente: \\${parts.join('\\')}`);
-    return { parent, name, raw: toShortName(name) };
+    if (!parent || !parent.isDir || (!parent.root && parent.cluster < 2)) throw new Error(`Directory inesistente: \\${parts.join('\\')}`);
+    return { parent, name };
   }
 
-  writeFile(path, data, { attr = ATTR.ARCHIVE, when = new Date(), contiguous = false } = {}) {
+  // attr: se non è dato, un file nuovo è ARCHIVE e uno sovrascritto tiene sola lettura, nascosto e
+  // sistema (come COPY del DOS) con ARCHIVE in più.
+  writeFile(path, data, { attr = null, when = new Date(), contiguous = false } = {}) {
     if (typeof data === 'string') data = encode437(data.replace(/\r?\n/g, '\r\n'));
-    const { parent, raw } = this._parentOf(path);
-    const existing = this.readDir(parent.cluster).find((e) => e.raw === raw);
+    const { parent, name } = this._parentOf(path);
+    const existing = this._trova(parent.cluster, name);
+    if (existing && (existing.name === '.' || existing.name === '..')) throw new Error(`Nome non valido per MS-DOS (8.3): ${name}`);
+    const raw = existing ? existing.raw : toShortName(name);
+    if (attr === null) attr = existing ? (existing.attr & (ATTR.RO | ATTR.HIDDEN | ATTR.SYSTEM)) | ATTR.ARCHIVE : ATTR.ARCHIVE;
     if (existing?.isDir) throw new Error(`Esiste già una directory con questo nome: ${path}`);
     // Prima lo spazio, poi si tocca il disco: un file che non entra non cancella quello vecchio.
     const need = Math.ceil(data.length / this.clusterBytes);
@@ -418,26 +462,29 @@ export class FatVolume {
     const slot = existing ? existing.slot : this._freeSlot(parent.cluster);
     if (need > this.freeClusters() + recuperati) throw new Error(`Spazio insufficiente per ${path}`);
     if (existing?.cluster) this.freeChain(existing.cluster);
-    const clusters = this.allocate(need, { contiguousFrom: contiguous ? 2 : null });
+    const clusters = this.allocate(need, { contiguousFrom: contiguous ? 2 : null, contiguous });
     clusters.forEach((c, i) => {
       const o = this.clusterOffset(c);
       const part = data.subarray(i * this.clusterBytes, (i + 1) * this.clusterBytes);
       this.img.set(part, o);
       if (part.length < this.clusterBytes) this.img.fill(0, o + part.length, o + this.clusterBytes);
+      this._segna(o, this.clusterBytes);
     });
     this._writeEntry(slot, { raw, attr, cluster: clusters[0] || 0, size: data.length, when });
     return clusters;
   }
 
   mkdir(path, { when = new Date() } = {}) {
-    const { parent, raw } = this._parentOf(path);
-    const existing = this.readDir(parent.cluster).find((e) => e.raw === raw);
+    const { parent, name } = this._parentOf(path);
+    const existing = this._trova(parent.cluster, name);
+    const raw = existing ? existing.raw : toShortName(name);
     if (existing) { if (existing.isDir) return existing; throw new Error(`Esiste già un file con questo nome: ${path}`); }
     const slot = this._freeSlot(parent.cluster);
     if (this.freeClusters() < 1) throw new Error(`Disco pieno: ${path}`);
     const [c] = this.allocate(1);
     const base = this.clusterOffset(c);
     this.img.fill(0, base, base + this.clusterBytes);
+    this._segna(base, this.clusterBytes);
     this._writeEntry(base, { raw: '.'.padEnd(11), attr: ATTR.DIR, cluster: c, size: 0, when });
     this._writeEntry(base + 32, { raw: '..'.padEnd(11), attr: ATTR.DIR, cluster: parent.cluster, size: 0, when });
     this._writeEntry(slot, { raw, attr: ATTR.DIR, cluster: c, size: 0, when });
@@ -454,41 +501,53 @@ export class FatVolume {
 
   _clearSlot(cluster, slot) {
     this.img[slot] = 0xe5;
+    this._segna(slot);
     // le eventuali voci LFN subito prima
     const slots = this._dirSlots(cluster);
     for (let i = slots.indexOf(slot) - 1; i >= 0; i--) {
       const o = slots[i];
       if ((this.img[o + 11] & ATTR.LFN) !== ATTR.LFN || this.img[o] === 0xe5) break;
       this.img[o] = 0xe5;
+      this._segna(o);
     }
   }
 
   remove(path, { recursive = false } = {}) {
-    const { parent, raw } = this._parentOf(path);
-    const e = this.readDir(parent.cluster).find((x) => x.raw === raw);
-    if (!e) throw new Error(`Inesistente: ${path}`);
-    if (e.isDir) {
+    const { parent, name } = this._parentOf(path);
+    const e = this._trova(parent.cluster, name);
+    if (!e || e.name === '.' || e.name === '..') throw new Error(`Inesistente: ${path}`);
+    this._togli(parent.cluster, e, path, recursive, new Set());
+  }
+
+  // Cancella una voce lavorando sulle voci, non sui nomi: anche i nomi che toShortName non accetta.
+  _togli(cluster, e, path, recursive, visti) {
+    if (e.isDir && e.cluster >= 2 && !visti.has(e.cluster)) {
+      visti.add(e.cluster);
       const kids = this.readDir(e.cluster);
       if (kids.length && !recursive) throw new Error(`Directory non vuota: ${path}`);
-      for (const k of kids) this.remove(`${path}\\${k.name}`, { recursive: true });
+      for (const k of kids) this._togli(e.cluster, k, `${path}\\${k.name}`, true, visti);
     }
-    if (e.cluster) this.freeChain(e.cluster);
-    this._clearSlot(parent.cluster, e.slot);
+    if (e.cluster >= 2) this.freeChain(e.cluster);
+    this._clearSlot(cluster, e.slot);
   }
 
   rename(path, newName) {
-    const { parent, raw } = this._parentOf(path);
-    const e = this.readDir(parent.cluster).find((x) => x.raw === raw);
-    if (!e) throw new Error(`Inesistente: ${path}`);
+    const { parent, name } = this._parentOf(path);
+    const e = this._trova(parent.cluster, name);
+    if (!e || e.name === '.' || e.name === '..') throw new Error(`Inesistente: ${path}`);
     const nraw = toShortName(newName);
     if (this.readDir(parent.cluster).some((x) => x.raw === nraw)) throw new Error(`Esiste già: ${newName}`);
     this.img.set(encode437(nraw), e.slot);
+    this._segna(e.slot, 11);
   }
 
   setAttr(path, attr) {
     const e = this.lookup(path);
     if (!e || e.root) throw new Error(`Inesistente: ${path}`);
+    // LABEL o la combinazione LFN (0x0F) nasconderebbero la voce come etichetta o nome lungo
+    if (attr & ATTR.LABEL) throw new Error(`Attributi non validi: ${attr}`);
     this.img[e.slot + 11] = (attr & ~ATTR.DIR) | (e.attr & ATTR.DIR);
+    this._segna(e.slot + 11);
   }
 
   setLabel(label) {
@@ -496,6 +555,7 @@ export class FatVolume {
     const cur = this.readDir(0, { all: true }).find((e) => e.attr & ATTR.LABEL && (e.attr & ATTR.LFN) !== ATTR.LFN);
     this._writeEntry(cur ? cur.slot : this._freeSlot(0), { raw, attr: ATTR.LABEL, cluster: 0, size: 0, when: new Date() });
     this.img.set(encode437(raw), this.off + 43);
+    this._segna(this.off + 43, 11);
     this.label = raw.trimEnd();
   }
 
@@ -515,24 +575,29 @@ export class FatVolume {
   static format(img, { offset = 0, sectors, bootSector = null, label = 'NO NAME', hidden = 0,
     heads = 16, spt = 63, media = 0xf8, drive = 0x80, rootEntries = 512, spc = null, serial = null,
     labelEntry = true } = {}) {
+    const reserved = 1, nfats = 2;
+    const rootSectors = Math.ceil(rootEntries * 32 / SECTOR);
+    // settori per FAT e cluster per una data dimensione del cluster e un tipo di FAT
+    const calcola = (spc, fat16) => {
+      for (let spf = 1; ;) {
+        const clusters = Math.floor((sectors - reserved - rootSectors - nfats * spf) / spc);
+        const need = Math.ceil(((clusters + 2) * (fat16 ? 2 : 1.5)) / SECTOR);
+        if (need <= spf) return { spf, clusters };
+        spf = need;
+      }
+    };
+    // Il tipo lo decide il numero di cluster (meno di 4085: FAT12), come fanno il DOS e FatVolume.
     let fat16 = sectors >= 32680;
     if (!spc) {
-      if (!fat16) spc = sectors <= 2880 ? 1 : 4;
+      if (!fat16) { spc = sectors <= 2880 ? 1 : 4; while (calcola(spc, false).clusters >= 4085) spc *= 2; }
       else if (sectors <= 262144) spc = 4;
       else if (sectors <= 524288) spc = 8;
       else if (sectors <= 1048576) spc = 16;
       else if (sectors <= 2097152) spc = 32;
       else spc = 64;
     }
-    const reserved = 1, nfats = 2;
-    const rootSectors = Math.ceil(rootEntries * 32 / SECTOR);
-    let spf = 1;
-    for (;;) {
-      const clusters = Math.floor((sectors - reserved - rootSectors - nfats * spf) / spc);
-      const need = Math.ceil(((clusters + 2) * (fat16 ? 2 : 1.5)) / SECTOR);
-      if (need <= spf) break;
-      spf = need;
-    }
+    let { spf, clusters } = calcola(spc, fat16);
+    if ((clusters >= 4085) !== fat16) { fat16 = clusters >= 4085; ({ spf, clusters } = calcola(spc, fat16)); }
     const b = new Uint8Array(SECTOR);
     if (bootSector) b.set(bootSector.subarray(0, SECTOR));
     else { b[0] = 0xeb; b[1] = 0x3c; b[2] = 0x90; b[62] = 0xf4; b[63] = 0xeb; b[64] = 0xfd; }

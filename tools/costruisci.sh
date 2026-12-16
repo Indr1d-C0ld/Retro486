@@ -15,7 +15,10 @@ mkdir -p dist
 rsync -a --delete \
   --exclude dati --exclude test --exclude index.html --exclude js --exclude css --exclude coi-serviceworker.js \
   "$W86"/ dist/
-rsync -a app/ dist/
+# js/ e css/ vengono solo dal portale: --delete toglie i file che in app/ non ci sono più
+rsync -a --exclude js --exclude css app/ dist/
+rsync -a --delete app/js/ dist/js/
+rsync -a --delete app/css/ dist/css/
 rsync -a --delete api/ dist/api/
 
 # ROM MT-32 / CM-32L nei percorsi che si aspetta 86Box (src/sound/midi_mt32.c)

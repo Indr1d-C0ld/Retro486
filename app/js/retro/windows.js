@@ -5,13 +5,21 @@
 //           Un driver diverso da questi due (installato a mano, es. S3) non viene toccato.
 //  audio    Sound Blaster: driver "Sound Blaster 1.5" (8 bit mono, lo capiscono anche SB Pro e SB16)
 //           e sintesi FM Ad Lib; MPU-401 Roland a 330h se il profilo ha un sintetizzatore MIDI.
+//           Anche qui un driver scelto dentro Windows (Wave, MIDI, MIDI1 diversi da questi) resta com'è.
 //
 // Senza dipendenze dal browser: lo usa anche tools/win311/pacchetto.mjs.
 
 // File .INI di Windows: si lavora sulle righe, perché in [386Enh] "device=" si ripete.
 export class IniWin {
-  constructor(testo) { this.righe = testo.split(/\r?\n/); }
-  toString() { return this.righe.join('\r\n'); }
+  // Un Ctrl-Z in fondo (fine file dei vecchi editor) resta in fondo: chiavi e sezioni nuove vanno prima.
+  constructor(testo) {
+    const m = /\x1a[\s\x1a]*$/.exec(testo);
+    this.coda = m ? m[0] : '';
+    this.righe = (m ? testo.slice(0, m.index) : testo).split(/\r?\n/);
+  }
+  toString() { return this.righe.join('\r\n') + this.coda; }
+  // la chiave manca, è vuota o vale già uno dei valori del portale: la si può impostare
+  libera(sez, chiave, ...nostri) { const x = (this.get(sez, chiave) || '').toLowerCase(); return x === '' || nostri.includes(x); }
   _sez(nome, crea = false) {
     const i = this.righe.findIndex((r) => r.trim().toLowerCase() === `[${nome.toLowerCase()}]`);
     if (i >= 0 || !crea) return i;
@@ -85,28 +93,36 @@ export function adattaSystemIni(testo, hw, ha, { risoluzione = null } = {}) {
     }
   }
 
-  if (s.sb && ha('SNDBLST2.DRV') && ha('VSBD.386')) {
-    ini.aggiungiRiga('386Enh', 'device=vsbd.386');
-    ini.set('drivers', 'Wave', 'sndblst2.drv');
-    ini.predefinito('sndblst.drv', 'port', '220');
-    ini.predefinito('sndblst.drv', 'int', '5');
-  } else {
-    ini.togli('drivers', 'Wave', 'sndblst2.drv');
-    ini.togliRiga('386Enh', 'device=vsbd.386');
+  // Audio: come per lo schermo, un driver installato a mano dentro Windows (Wave, MIDI o MIDI1 con un
+  // valore diverso da quelli del portale) non si tocca, né con questo profilo né con i successivi.
+  if (ini.libera('drivers', 'Wave', 'sndblst2.drv')) {
+    if (s.sb && ha('SNDBLST2.DRV') && ha('VSBD.386')) {
+      ini.aggiungiRiga('386Enh', 'device=vsbd.386');
+      ini.set('drivers', 'Wave', 'sndblst2.drv');
+      ini.predefinito('sndblst.drv', 'port', '220');
+      ini.predefinito('sndblst.drv', 'int', '5');
+    } else {
+      ini.togli('drivers', 'Wave', 'sndblst2.drv');
+      ini.togliRiga('386Enh', 'device=vsbd.386');
+    }
   }
-  if (s.sb && ha('MSADLIB.DRV') && ha('VADLIBD.386')) {
-    ini.aggiungiRiga('386Enh', 'device=vadlibd.386');
-    ini.set('drivers', 'MIDI', 'msadlib.drv');
-  } else {
-    ini.togli('drivers', 'MIDI', 'msadlib.drv');
-    ini.togliRiga('386Enh', 'device=vadlibd.386');
+  if (ini.libera('drivers', 'MIDI', 'msadlib.drv')) {
+    if (s.sb && ha('MSADLIB.DRV') && ha('VADLIBD.386')) {
+      ini.aggiungiRiga('386Enh', 'device=vadlibd.386');
+      ini.set('drivers', 'MIDI', 'msadlib.drv');
+    } else {
+      ini.togli('drivers', 'MIDI', 'msadlib.drv');
+      ini.togliRiga('386Enh', 'device=vadlibd.386');
+    }
   }
-  if (s.mpu && ha('MPU401.DRV')) {
-    ini.set('drivers', 'MIDI1', 'mpu401.drv');
-    ini.set('mpu401.drv', 'port', '330');
-    ini.set('mpu401.drv', 'int', '2');
-  } else {
-    ini.togli('drivers', 'MIDI1', 'mpu401.drv');
+  if (ini.libera('drivers', 'MIDI1', 'mpu401.drv')) {
+    if (s.mpu && ha('MPU401.DRV')) {
+      ini.set('drivers', 'MIDI1', 'mpu401.drv');
+      ini.set('mpu401.drv', 'port', '330');
+      ini.set('mpu401.drv', 'int', '2');
+    } else {
+      ini.togli('drivers', 'MIDI1', 'mpu401.drv');
+    }
   }
   return ini.toString();
 }

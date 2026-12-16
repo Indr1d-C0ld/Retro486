@@ -1,6 +1,6 @@
 // Retro486 - lettore di archivi ZIP nel browser, per importare un gioco sull'hard disk.
 // Legge la directory centrale e decomprime con DecompressionStream('deflate-raw'):
-// metodi 0 (memorizzato) e 8 (deflate), niente ZIP64, niente cifratura.
+// metodi 0 (memorizzato) e 8 (deflate), niente ZIP64, niente cifratura; controlla CRC e lunghezze.
 
 import { decode437 } from './fat.js';
 
@@ -12,34 +12,59 @@ async function inflate(bytes) {
   return new Uint8Array(await new Response(s).arrayBuffer());
 }
 
-// Elenco dei file: [{ name: 'DIR/FILE.EXT', size, read(): Promise<Uint8Array> }] (le cartelle sono escluse).
+// Data e ora DOS (campi dello ZIP) -> Date locale; null se mancano o non sono valide.
+function dataDos(ora, giorno) {
+  if (!giorno) return null;
+  const d = new Date(1980 + (giorno >> 9), ((giorno >> 5) & 15) - 1, giorno & 31, ora >> 11, (ora >> 5) & 63, (ora & 31) * 2);
+  return isNaN(d) ? null : d;
+}
+
+// Il record di fine directory è l'ultimo che torna con la lunghezza del commento e con una directory
+// centrale dentro l'archivio: un commento che contiene "PK\5\6" non inganna la ricerca.
+function fineDirectory(b) {
+  for (let i = b.length - 22; i >= Math.max(0, b.length - 22 - 65535); i--) {
+    if (u32(b, i) !== 0x06054b50) continue;
+    const dim = u32(b, i + 12), o = u32(b, i + 16), cl = u16(b, i + 20);
+    if (i + 22 + cl !== b.length) continue;
+    if (o === 0xffffffff || u16(b, i + 10) === 0xffff) return i; // ZIP64: lo rifiuta chi chiama
+    if (o + dim <= i && (u16(b, i + 10) === 0 || u32(b, o) === 0x02014b50)) return i;
+  }
+  return -1;
+}
+
+// Elenco delle voci: [{ name: 'DIR/FILE.EXT', size, mtime, read(): Promise<Uint8Array> }] per i file e
+// [{ name: 'DIR/SOTTO/', dir: true, size: 0, mtime }] per le cartelle (servono a ricreare quelle vuote).
+// read() controlla lunghezza e CRC-32: un archivio rovinato dà un errore invece di file sbagliati.
 export function readZip(buffer) {
   const b = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
-  let e = -1;
-  for (let i = b.length - 22; i >= Math.max(0, b.length - 22 - 65535); i--) {
-    if (u32(b, i) === 0x06054b50) { e = i; break; }
-  }
+  const e = fineDirectory(b);
   if (e < 0) throw new Error('Non è un archivio ZIP');
   const n = u16(b, e + 10);
   let o = u32(b, e + 16);
   if (n === 0xffff || o === 0xffffffff) throw new Error('Archivio ZIP64 non supportato');
   const out = [];
   for (let i = 0; i < n; i++) {
-    if (u32(b, o) !== 0x02014b50) throw new Error('Directory dello ZIP danneggiata');
+    if (o + 46 > e || u32(b, o) !== 0x02014b50) throw new Error('Directory dello ZIP danneggiata');
     const flags = u16(b, o + 8), method = u16(b, o + 10);
-    const csize = u32(b, o + 20), size = u32(b, o + 24);
+    const mtime = dataDos(u16(b, o + 12), u16(b, o + 14));
+    const crc = u32(b, o + 16), csize = u32(b, o + 20), size = u32(b, o + 24);
     const nl = u16(b, o + 28), xl = u16(b, o + 30), cl = u16(b, o + 32), lho = u32(b, o + 42);
     const raw = b.subarray(o + 46, o + 46 + nl);
     const name = (flags & 0x800 ? new TextDecoder().decode(raw) : decode437(raw)).replace(/\\/g, '/');
     o += 46 + nl + xl + cl;
-    if (name.endsWith('/')) continue;
-    out.push({ name, size, read: async () => {
-      if (flags & 1) throw new Error(`${name}: archivio protetto da password`);
+    if (name.endsWith('/')) { out.push({ name, dir: true, size: 0, mtime, read: async () => new Uint8Array(0) }); continue; }
+    if (flags & 1) throw new Error(`${name}: archivio protetto da password`);
+    if (method !== 0 && method !== 8) throw new Error(`${name}: metodo di compressione ${method} non supportato (archivio PKZIP troppo vecchio?)`);
+    out.push({ name, size, mtime, read: async () => {
+      if (lho + 30 > b.length || u32(b, lho) !== 0x04034b50) throw new Error(`${name}: voce dello ZIP danneggiata`);
       const start = lho + 30 + u16(b, lho + 26) + u16(b, lho + 28);
+      if (start + csize > b.length) throw new Error(`${name}: archivio troncato`);
       const data = b.subarray(start, start + csize);
-      if (method === 0) return data.slice();
-      if (method === 8) return inflate(data);
-      throw new Error(`${name}: metodo di compressione ${method} non supportato`);
+      let out;
+      try { out = method === 0 ? data.slice() : await inflate(data); } catch { throw new Error(`${name}: dati compressi danneggiati`); }
+      if (out.length !== size) throw new Error(`${name}: lunghezza ${out.length} invece di ${size}, archivio danneggiato`);
+      if (crc32(out) !== crc) throw new Error(`${name}: CRC sbagliato, archivio danneggiato`);
+      return out;
     } });
   }
   return out;

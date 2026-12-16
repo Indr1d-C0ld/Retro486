@@ -10,27 +10,48 @@ import { VM } from './profili.js';
 
 const API = 'api/';
 
+// Errore del server con il suo messaggio (il campo "errore" delle API) e il codice HTTP: 401/403 =
+// accesso da rifare, 409 = un altro dispositivo ha salvato nel frattempo (conflitto: true).
+function erroreServer(status, testo) {
+  let msg = '';
+  try { msg = JSON.parse(testo).errore || ''; } catch (e) { /* non JSON: pagina di Apache */ }
+  if (status === 401 || status === 403) msg = 'Accesso da amministratore scaduto o mancante: rifai "Accedi" dalla barra di stato.';
+  const e = new Error(msg || `il server ha risposto HTTP ${status}`);
+  e.status = status;
+  e.conflitto = status === 409;
+  return e;
+}
+
 async function json(url, opts) {
   const r = await fetch(url, { cache: 'no-store', ...opts });
-  if (!r.ok) throw new Error(`${url}: HTTP ${r.status} ${await r.text().catch(() => '')}`.trim());
+  if (!r.ok) throw erroreServer(r.status, await r.text().catch(() => ''));
   return r.json();
 }
 
+// mtime dei file del server che il portale riscrive (X-Versione: vedi api/_comune.php)
+const versioni = {};
+
 export async function stato() {
-  try { return await json(`${API}stato.php`); } catch (e) {
+  try {
+    const r = await json(`${API}stato.php`);
+    Object.assign(versioni, r.versioni || {});
+    return r;
+  } catch (e) {
     console.warn('[Retro486] backend non raggiungibile:', e.message);
     return { offline: true, dischi: [], libreria: [], profili: [], media: [], nvr: [] };
   }
 }
 
-export async function salvaProfili(profili) {
-  return json(`${API}profili.php`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Retro486': '1' }, body: JSON.stringify(profili) });
+async function putJson(chiave, url, dati) {
+  const res = await json(url, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Retro486': '1', 'X-Versione': String(versioni[chiave] ?? '') }, body: JSON.stringify(dati) });
+  if (res.mtime) versioni[chiave] = res.mtime;
+  return res;
 }
 
+export const salvaProfili = (profili) => putJson('profili', `${API}profili.php`, profili);
+
 // Le voci della libreria aggiunte dal portale (quelle con utente: true).
-export async function salvaLibreriaUtente(voci) {
-  return json(`${API}libreria.php`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Retro486': '1' }, body: JSON.stringify(voci) });
-}
+export const salvaLibreriaUtente = (voci) => putJson('libreria', `${API}libreria.php`, voci);
 export async function caricaCopertina(id, file) {
   return json(`${API}libreria.php?copertina=${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'X-Retro486': '1' }, body: file });
 }
@@ -68,8 +89,10 @@ export async function scaricaDisco(disco, onProgress) {
   setInfoLocale({ nome: disco.nome, server: disco.mtime, modificato: false });
 }
 
-// Carica la copia di lavoro sul server, compressa.
-export async function caricaDisco(nome = 'c', onProgress) {
+// Carica la copia di lavoro sul server, compressa. Se dopo il download di questa copia un altro
+// dispositivo ha salvato il disco, il server risponde 409 (errore con conflitto: true); forza lo ignora.
+export async function caricaDisco(nome = 'c', onProgress, { forza = false } = {}) {
+  const info = infoLocale();
   const f = await storage.getFile(hddRel(nome));
   onProgress?.(0, f.size, 'comprimo');
   const gz = await new Response(f.stream().pipeThrough(new CompressionStream('gzip'))).blob();
@@ -78,11 +101,12 @@ export async function caricaDisco(nome = 'c', onProgress) {
     const x = new XMLHttpRequest();
     x.open('PUT', `${API}disco.php?nome=${encodeURIComponent(nome)}`);
     x.upload.onprogress = (e) => onProgress?.(e.loaded, e.total, 'invio');
-    x.onload = () => (x.status >= 200 && x.status < 300 ? resolve(JSON.parse(x.responseText)) : reject(new Error(`HTTP ${x.status}: ${x.responseText}`)));
+    x.onload = () => (x.status >= 200 && x.status < 300 ? resolve(JSON.parse(x.responseText)) : reject(erroreServer(x.status, x.responseText)));
     x.onerror = () => reject(new Error('Errore di rete durante l\'invio'));
     x.setRequestHeader('Content-Type', 'application/gzip');
     x.setRequestHeader('X-Retro486', '1');
     x.setRequestHeader('X-Dimensione-Originale', String(f.size));
+    x.setRequestHeader('X-Versione', forza ? 'forza' : String(info?.nome === nome && info.server ? info.server : ''));
     x.send(gz);
   });
   setInfoLocale({ nome, server: res.mtime, modificato: false });

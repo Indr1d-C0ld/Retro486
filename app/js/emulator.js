@@ -41,13 +41,14 @@ export class Emulator extends EventTarget {
   }
 
   async load() {
-    // Retro486: 86Box.mjs (sempre riconvalidato) e 86Box.wasm devono essere della stessa build, ma il
-    // .wasm è servito con una cache di un giorno. L'impronta scritta in version.json da
-    // tools/costruisci.sh ne cambia l'indirizzo a ogni build, così il browser non accoppia un .mjs
-    // nuovo con un .wasm vecchio (la pagina restava ferma su "Carico l'emulatore").
+    // Retro486: 86Box.mjs e 86Box.wasm devono essere della stessa build. L'impronta scritta in
+    // version.json da tools/costruisci.sh entra nell'indirizzo di tutti e due (?v=...), così il
+    // browser non accoppia mai un .mjs e un .wasm di build diverse (la pagina restava ferma su
+    // "Carico l'emulatore") e Apache li può tenere in cache a lungo. I thread di 86Box caricano lo
+    // stesso indirizzo del .mjs, impronta compresa.
     let impronta = '';
-    try { impronta = (await (await fetch(new URL('../version.json', import.meta.url), { cache: 'no-store' })).json()).wasm || ''; } catch (e) { /* senza impronta si carica comunque */ }
-    const { default: create86Box } = await import('../86Box.mjs');
+    try { impronta = (await (await fetch(new URL('../version.json', import.meta.url), { cache: 'no-store', signal: AbortSignal.timeout(8000) })).json()).wasm || ''; } catch (e) { console.warn('[Retro486] version.json non letto: 86Box senza impronta', e); }
+    const { default: create86Box } = await import(impronta ? `../86Box.mjs?v=${impronta}` : '../86Box.mjs');
     const self = this;
     this.module = await create86Box({
       arguments: [this.romBase],

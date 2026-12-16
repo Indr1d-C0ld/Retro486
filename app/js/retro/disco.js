@@ -1,67 +1,71 @@
 // Retro486 - l'hard disk C: a macchina spenta: lettura e modifica del file system
 // FAT direttamente sull'immagine nello storage del browser.
 //
-// L'immagine viene letta tutta in memoria (258 MB), modificata con fat.js e
-// riscritta solo nei blocchi da 64 KB che sono cambiati.
+// L'immagine viene letta tutta in memoria (258 MB) e modificata con fat.js, che segna i blocchi da
+// 64 KB che tocca: si riscrivono solo quelli, senza una seconda copia dell'immagine per confronto.
+// Prima di scrivere si controlla che il file non sia cambiato da quando è stato letto (un'altra
+// scheda con il portale o con la macchina accesa): in quel caso si rifiuta invece di mescolare.
 
 import * as storage from '../storage.js';
-import { openImage } from '../fat.js';
+import { openImage, BLOCCO } from '../fat.js';
 import { hddRel, segnaModificato } from './server.js';
 import { adattaWindows } from './windows.js';
 
-const BLOCK = 65536;
+async function handle(nome) {
+  const root = await navigator.storage.getDirectory();
+  let d = root;
+  const parts = hddRel(nome).split('/');
+  for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p);
+  return d.getFileHandle(parts[parts.length - 1]);
+}
+
+const firma = (f) => `${f.size}:${f.lastModified}`;
 
 export class Disco {
   static async apri(nome = 'c') {
     const f = await storage.getFile(hddRel(nome));
     const img = new Uint8Array(await f.arrayBuffer());
-    return new Disco(nome, img);
+    return new Disco(nome, img, firma(f));
   }
 
-  constructor(nome, img) {
+  constructor(nome, img, letto = null) {
     this.nome = nome;
     this.img = img;
-    this.orig = img.slice();
+    this.letto = letto;
     this.vol = openImage(img);
+    this.vol.sporchi = new Set();
   }
 
   blocchiModificati() {
-    const out = [];
-    const a = this.img, b = this.orig;
-    for (let o = 0; o < a.length; o += BLOCK) {
-      const end = Math.min(o + BLOCK, a.length);
-      // confronto a parole da 32 bit dove possibile
-      let diff = false;
-      if (o % 4 === 0 && end % 4 === 0) {
-        const wa = new Uint32Array(a.buffer, a.byteOffset + o, (end - o) / 4);
-        const wb = new Uint32Array(b.buffer, b.byteOffset + o, (end - o) / 4);
-        for (let i = 0; i < wa.length; i++) if (wa[i] !== wb[i]) { diff = true; break; }
-      } else {
-        for (let i = o; i < end; i++) if (a[i] !== b[i]) { diff = true; break; }
-      }
-      if (diff) out.push([o, end]);
-    }
-    return out;
+    return [...this.vol.sporchi].sort((a, b) => a - b).map((b) => [b * BLOCCO, Math.min((b + 1) * BLOCCO, this.img.length)]);
   }
 
-  get modificato() { return this.blocchiModificati().length > 0; }
+  get modificato() { return this.vol.sporchi.size > 0; }
 
   async salva() {
     const ranges = this.blocchiModificati();
     if (!ranges.length) return 0;
-    const root = await navigator.storage.getDirectory();
-    let d = root;
-    const parts = hddRel(this.nome).split('/');
-    for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p);
-    const fh = await d.getFileHandle(parts[parts.length - 1]);
+    const fh = await handle(this.nome);
+    if (this.letto && firma(await fh.getFile()) !== this.letto) {
+      throw new Error('l\'hard disk è stato cambiato da un\'altra scheda (o dalla macchina accesa) dopo che questa lo ha letto. Per non mescolare le due versioni non scrivo nulla: ricarica la pagina e rifai la modifica.');
+    }
     if (fh.createWritable) {
+      // createWritable lavora su una copia temporanea del file, che sostituisce l'originale solo a close():
+      // un errore a metà lascia il disco com'era.
       const w = await fh.createWritable({ keepExistingData: true });
-      for (const [s, e] of ranges) await w.write({ type: 'write', position: s, data: this.img.subarray(s, e) });
-      await w.close();
+      try {
+        for (const [s, e] of ranges) await w.write({ type: 'write', position: s, data: this.img.subarray(s, e) });
+        await w.close();
+      } catch (e) {
+        try { await w.abort(); } catch (e2) { /* già chiuso */ }
+        if (e?.name === 'QuotaExceededError') throw new Error(`spazio del browser esaurito: per salvare il disco serve una copia temporanea di ${Math.round(this.img.length / 1048576)} MB`);
+        throw e;
+      }
     } else {
       await storage.writeFile(hddRel(this.nome), new Blob([this.img]));
     }
-    this.orig = this.img.slice();
+    this.vol.sporchi.clear();
+    this.letto = firma(await (await handle(this.nome)).getFile());
     segnaModificato();
     return ranges.length;
   }
@@ -78,6 +82,8 @@ export function avvioBat(voce, profilo) {
   return righe.join('\r\n') + '\r\n';
 }
 
+const escRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 // Prepara il disco per l'accensione: AVVIO.BAT per un gioco, oppure niente.
 export async function preparaAvvio({ voce = null, profilo = null } = {}) {
   const d = await Disco.apri();
@@ -92,7 +98,7 @@ export async function preparaAvvio({ voce = null, profilo = null } = {}) {
       const f = `${voce.cartella.replace(/^C:/i, '')}\\${scelta.file}`;
       if (v.exists(f)) {
         const t = v.readText(f);
-        const re = new RegExp(`^(\\s*${scelta.chiave}\\s*=\\s*).*$`, 'mi');
+        const re = new RegExp(`^([^\\S\\r\\n]*${escRe(scelta.chiave)}[^\\S\\r\\n]*=[^\\S\\r\\n]*)[^\\r\\n]*`, 'mi'); // non passa alla riga dopo se il valore è vuoto
         if (re.test(t)) v.writeFile(f, t.replace(re, `$1${scelta.valore}`));
       }
     }
