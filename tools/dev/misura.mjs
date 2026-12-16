@@ -12,11 +12,13 @@
 //   finestre; MODI=00,10,11 collegamento dei blocchi e cache di traduzione in ring 3, vedi sotto)
 //   PORTA=9340   prima porta di debug di Chromium (una per variante: per prove in parallelo)
 //   PROFILO=1   con la build -DWJIT_PROFILE: azzera il profilo del ricompilatore all'inizio della misura e lo stampa alla fine
+//   in una variante: "passi" (prova d'uso prima della misura, vedi passi.mjs); COMANDI=file per una prova guidata
 //   in una variante: "profilo" (predefinito dx33), "gioco" (parte del titolo nella libreria; predefinito il primo "Avvia"),
 //   "tasti": [[secondi dall'avvio, [codici di scansione]], ...] premuti in ordine (es. [[50,[28]]] = Invio a 50 s)
 import { spawn } from 'node:child_process';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { istantanea, piuOccupato, costo } from './cputempo.mjs';
+import { esecutore, eseguiPassi } from './passi.mjs';
 const URL0 = process.argv[2] || 'http://127.0.0.1:8486/';
 const ATTESA = Number(process.argv[3] || 45), MISURA = Number(process.argv[4] || 30);
 const VARIANTI = (process.env.VARIANTI ? JSON.parse(process.env.VARIANTI) : [
@@ -68,6 +70,12 @@ for (const [n, v] of VARIANTI.entries()) {
       else for (const c of codici) { await js(`web86box.key(true, ${c})`); await sleep(120); await js(`web86box.key(false, ${c})`); await sleep(300); }
     }
     await sleep(Math.max(0, ATTESA - passati) * 1000);
+    // prova d'uso: "passi" nella variante o COMANDI=file (passi.mjs), prima della misura
+    if (v.passi || process.env.COMANDI) {
+      const fotoPasso = async (n) => { const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.mkdirSync(FOTO || '.', { recursive: true });
+        fs.writeFileSync(path.join(FOTO || '.', `${v.nome.replace(/[^a-z0-9]+/gi, '-')}-${n}.png`), Buffer.from(r.result.data, 'base64')); };
+      await eseguiPassi(esecutore({ js, foto: fotoPasso, log: (r) => console.error(`  ${v.nome}: ${r}`) }), v.passi);
+    }
     await foto('inizio');
     if (process.env.PROFILO) await js('(() => { const m = web86box.module; if (m && m._wjit_profile_reset) m._wjit_profile_reset(); })()');
     if (process.env.ALTERNA) {

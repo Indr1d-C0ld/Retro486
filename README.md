@@ -518,6 +518,45 @@ secondo reale crescono del 22%: è la misura nella stessa sessione della tabella
 Windows finiscono prima; quello che segue il tempo emulato (orologio, suoni, animazioni a tempo) scorre
 invece al 77-78% del tempo reale, non più all'85-86%.
 
+**Che cosa vuol dire per chi usa Windows.** La percentuale nella barra di stato dice quanto tempo
+emulato passa in un secondo vero. Prima la CPU emulata perdeva molto di quel tempo a ritradurre gli
+indirizzi della memoria dopo ogni passaggio fra Windows e le macchine DOS: un lavoro inutile, che un 486
+vero non fa. Adesso quel tempo va in istruzioni utili. Il browser riesce a emulare un po' meno tempo al
+secondo (77-78% invece di 85-86%), ma in quel tempo Windows fa molto di più: aprire una finestra,
+copiare un file o ridisegnare lo schermo richiede meno secondi veri. Rallentano un po' solo le cose
+legate all'orologio emulato, come i suoni e le animazioni a tempo, che seguono la percentuale.
+
+**Come si spegne.** Per una prova, nella console del browser (F12) mentre la macchina è accesa:
+`web86box.module._wjit_set_mode(0, 0)`. Il primo numero è il collegamento dei blocchi, il secondo la
+cache: `0, 0` è il comportamento della 0.7, `0, 1` quello predefinito. I blocchi compilati si buttano e
+si ricompilano in pochi secondi. Per spegnerla in modo permanente: `mmu_ring3_keep = 0` in
+`vendor/Web86Box/86Box/src/mem/mem.c` (cioè nella patch `tools/86box/patch/0002-wasm-jit.patch`), poi si
+ricompila 86Box.
+
+**Prove d'uso.** L'oracolo non vede gli errori della cache, quindi la build di rilascio è stata provata
+anche a mano, con i passi guidati di `tools/dev/passi.mjs` e le foto di ogni passo:
+- Windows 3.11, File Manager:
+  - si aprono `C:\WINDOWS` e `C:\DRIVERS`;
+  - si copia `UDVD2.SYS` in `COPIA.TXT`: la cartella passa da 4 a 5 file, da 11.003 a 14.990 byte.
+- Windows 3.11, Prompt di MS-DOS (dentro Windows):
+  - `DIR` elenca la copia;
+  - `FC UDVD2.SYS COPIA.TXT` risponde "non sono state riscontrate differenze";
+  - `EXIT` torna a File Manager.
+- Windows 3.11, Solitario: carte pescate dal mazzo, fante di fiori sulla donna di quadri, una carta
+  coperta girata, 6 di fiori sul 7 di quadri (punteggio da 0 a 8).
+- Windows 3.11, Lettore multimediale: `CANYON.MID` si apre dal menu File e suona (livello audio 0,036);
+  il suono di avvio di Windows si sente (0,047-0,059) in tutte le sessioni.
+- Faery Tale Adventure II: diversi minuti in gioco. Il gruppo cammina con il mouse da una zona all'altra
+  del villaggio, la visuale scorre, i passanti si muovono, i comandi della barra rispondono ("Center
+  On"). Un dialogo non si è riusciti ad aprirlo: senza il manuale non si è trovato il comando, e i
+  passanti cliccati si allontanano.
+- Larry 3: dall'accensione all'intro (BIOS, menu di MS-DOS, Sierra, isola con i testi) al 99%.
+
+La stessa sequenza di File Manager e del Prompt di MS-DOS, rifatta con la 0.7.1, dà schermate identiche
+pixel per pixel, a parte il cursore lampeggiante di MS-DOS, e gli stessi file. Il comando di avvio
+`MPLAYER.EXE /PLAY CANYON.MID` dice di non trovare il file, ma lo fa anche la 0.7.1: non c'entra la cache, e
+aperto dal menu lo stesso file suona.
+
 ### Il ricompilatore dinamico (JIT)
 
 - **Come è fatto.** `tools/86box/jit/` contiene il backend: `wasm-emit.c` (emettitore di bytecode e
@@ -545,6 +584,11 @@ invece al 77-78% del tempo reale, non più all'85-86%.
   i thread non aiuta: la grafica software di Chromium senza finestra (swiftshader) ne occupa 9-15 da
   sola. `PORTA` sceglie le porte di debug di Chromium, così più prove possono girare insieme;
   `ALTERNA`/`MODI` confrontano i modi del ricompilatore nella stessa sessione (sopra).
+- **Prove d'uso.** `tools/dev/passi.mjs`, usato da `misura.mjs` e `prova-windows.mjs`, esegue una lista di
+  passi: tasti, testo, mouse, attese, foto, livello audio, espressioni nella pagina. I passi si danno in
+  una variante (`"passi"`) oppure si scrivono in un file mentre la macchina gira (`COMANDI=file`): così chi
+  guida guarda le foto e decide la mossa successiva. In FTA2 il mouse arriva all'ospite solo con il
+  puntatore catturato: `["pagina", "web86box.command('mouse_capture 1')"]`.
 - **Interruttore.** `jit` nel profilo (`cpu_use_dynarec` in 86box.cfg) e la casella *Ricompilatore
   dinamico (JIT)* in CONFIGURA. Acceso in tutti i profili tranne il 486SX-25, dove
   non è stato verificato (CPU senza coprocessore).

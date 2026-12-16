@@ -7,10 +7,13 @@
 //   ALTERNA=secondi MODI=00,10,11 FINESTRE=8   dopo l'attesa, finestre alternate fra modi del ricompilatore (vedi misura.mjs)
 //   PROFILO=secondi   con la build -DWJIT_PROFILE: azzera il profilo del ricompilatore a quei secondi dall'avvio di Windows e lo stampa alla fine
 //   JITPARAM=soglia,min_istruzioni,max_chiamate   parametri del ricompilatore (anche per variante: "jitparam")
+//   in una variante: "passi": prova d'uso dopo l'attesa (tasti, testo, mouse, foto, audio: vedi passi.mjs);
+//   COMANDI=file: prova guidata, passi letti dal file mentre la macchina gira (vedi passi.mjs)
 //   in una variante: "profilo" (predefinito win31), "hw" (modifiche al profilo win31), "comando" (al posto di WIN), "tasti" (codici di scansione premuti dopo "dopo" secondi, es. [57] = spazio)
 import { spawn } from 'node:child_process';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { istantanea, piuOccupato, costo } from './cputempo.mjs';
+import { esecutore, eseguiPassi } from './passi.mjs';
 const URL0 = process.argv[2] || 'http://127.0.0.1:8486/';
 const ATTESA = Number(process.argv[3] || 90);
 const VARIANTI = process.env.VARIANTI ? JSON.parse(process.env.VARIANTI) : [{ nome: 'win31' }];
@@ -95,6 +98,7 @@ for (const [n, v] of VARIANTI.entries()) {
       }
       for (const mo of modi) { const x = acc[mo]; if (x) console.log(`${v.nome.padEnd(14)} modo ${mo} media ${(x.reduce((p, q) => p + q[0], 0) / x.length).toFixed(1)}%  costo ${(x.reduce((p, q) => p + q[1], 0) / x.length).toFixed(0)} ms/s  ${(x.reduce((p, q) => p + q[2], 0) / x.length).toFixed(1)} mips  (${x.length} finestre)`); }
     }
+    if (v.passi || process.env.COMANDI) await eseguiPassi(esecutore({ js, foto, rms, log: (r) => console.error(`  ${v.nome}: ${r}`) }), v.passi);
     await foto('fine');
     const ult = vel.slice(-10); const media = Math.round(ult.reduce((a, b) => a + b, 0) / ult.length);
     const cpu = cpu0 ? piuOccupato(cpu0, istantanea(chrome.pid)) : null;
