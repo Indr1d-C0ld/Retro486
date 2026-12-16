@@ -7,6 +7,7 @@
 
 import * as storage from '../storage.js';
 import { VM } from './profili.js';
+import { t } from './lingua.js';
 
 const API = 'api/';
 
@@ -15,8 +16,8 @@ const API = 'api/';
 function erroreServer(status, testo) {
   let msg = '';
   try { msg = JSON.parse(testo).errore || ''; } catch (e) { /* non JSON: pagina di Apache */ }
-  if (status === 401 || status === 403) msg = 'Accesso da amministratore scaduto o mancante: rifai "Accedi" dalla barra di stato.';
-  const e = new Error(msg || `il server ha risposto HTTP ${status}`);
+  if (status === 401 || status === 403) msg = t('Accesso da amministratore scaduto o mancante: rifai "Accedi" dalla barra di stato.');
+  const e = new Error(msg || t('il server ha risposto HTTP {0}', status));
   e.status = status;
   e.conflitto = status === 409;
   return e;
@@ -83,7 +84,7 @@ export async function discoLocalePresente(nome = 'c') {
 // Scarica l'hard disk dal server (gzip) e lo decomprime in streaming nello storage del browser.
 export async function scaricaDisco(disco, onProgress) {
   const r = await fetch(`dati/dischi/${disco.file}`, { cache: 'no-store' });
-  if (!r.ok) throw new Error(`Download dell'hard disk: HTTP ${r.status}`);
+  if (!r.ok) throw new Error(t('Download dell\'hard disk: HTTP {0}', r.status));
   const total = Number(r.headers.get('Content-Length')) || disco.byte_gz || 0;
   let done = 0;
   const counted = r.body.pipeThrough(new TransformStream({
@@ -109,7 +110,7 @@ export async function caricaDisco(nome = 'c', onProgress, { forza = false } = {}
     x.open('PUT', `${API}disco.php?nome=${encodeURIComponent(nome)}`);
     x.upload.onprogress = (e) => onProgress?.(e.loaded, e.total, 'invio');
     x.onload = () => (x.status >= 200 && x.status < 300 ? resolve(JSON.parse(x.responseText)) : reject(erroreServer(x.status, x.responseText)));
-    x.onerror = () => reject(new Error('Errore di rete durante l\'invio'));
+    x.onerror = () => reject(new Error(t('Errore di rete durante l\'invio')));
     x.setRequestHeader('Content-Type', 'application/gzip');
     x.setRequestHeader('X-Retro486', '1');
     x.setRequestHeader('X-Dimensione-Originale', String(f.size));
@@ -153,12 +154,12 @@ export async function preparaMedia(m, onProgress) {
     if (f.size === m.byte) return `${storage.vmPath(VM)}media/${m.file}`;
   }
   // un CD può pesare centinaia di MB: prima lo spazio del browser, poi un download in streaming
-  if (!navigator.onLine) throw new Error(`${m.nome} non è ancora in questo browser e la connessione manca`);
+  if (!navigator.onLine) throw new Error(t('{0} non è ancora in questo browser e la connessione manca', m.nome));
   const st = await storage.estimate();
   if (st?.quota && m.byte && st.quota - st.usage < m.byte * 1.1)
-    throw new Error(`Spazio del browser insufficiente per ${m.nome}: servono ${Math.ceil(m.byte / 1048576)} MB, liberi ${Math.floor((st.quota - st.usage) / 1048576)} MB.`);
+    throw new Error(t('Spazio del browser insufficiente per {0}: servono {1} MB, liberi {2} MB.', m.nome, Math.ceil(m.byte / 1048576), Math.floor((st.quota - st.usage) / 1048576)));
   const r = await fetch(`dati/media/${encodeURIComponent(m.file)}`);
-  if (!r.ok) throw new Error(`Download di ${m.nome}: HTTP ${r.status}`);
+  if (!r.ok) throw new Error(t('Download di {0}: HTTP {1}', m.nome, r.status));
   await storage.writeStream(rel, r.body, Number(r.headers.get('Content-Length')) || m.byte || 0, onProgress);
   return `${storage.vmPath(VM)}media/${m.file}`;
 }

@@ -10,6 +10,7 @@ import * as storage from '../storage.js';
 import { openImage, BLOCCO } from '../fat.js';
 import { hddRel, segnaModificato } from './server.js';
 import { adattaWindows } from './windows.js';
+import { t } from './lingua.js';
 
 async function handle(nome) {
   const root = await navigator.storage.getDirectory();
@@ -47,7 +48,7 @@ export class Disco {
     if (!ranges.length) return 0;
     const fh = await handle(this.nome);
     if (this.letto && firma(await fh.getFile()) !== this.letto) {
-      throw new Error('l\'hard disk è stato cambiato da un\'altra scheda (o dalla macchina accesa) dopo che questa lo ha letto. Per non mescolare le due versioni non scrivo nulla: ricarica la pagina e rifai la modifica.');
+      throw new Error(t('l\'hard disk è stato cambiato da un\'altra scheda (o dalla macchina accesa) dopo che questa lo ha letto. Per non mescolare le due versioni non scrivo nulla: ricarica la pagina e rifai la modifica.'));
     }
     if (fh.createWritable) {
       // createWritable lavora su una copia temporanea del file, che sostituisce l'originale solo a close():
@@ -58,7 +59,7 @@ export class Disco {
         await w.close();
       } catch (e) {
         try { await w.abort(); } catch (e2) { /* già chiuso */ }
-        if (e?.name === 'QuotaExceededError') throw new Error(`spazio del browser esaurito: per salvare il disco serve una copia temporanea di ${Math.round(this.img.length / 1048576)} MB`);
+        if (e?.name === 'QuotaExceededError') throw new Error(t('spazio del browser esaurito: per salvare il disco serve una copia temporanea di {0} MB', Math.round(this.img.length / 1048576)));
         throw e;
       }
     } else {
@@ -78,16 +79,24 @@ export function avvioBat(voce, profilo) {
   for (const r of voce.prima || []) righe.push(r);
   righe.push(voce.avvio);
   righe.push('CD \\');
-  if (voce.spegni) righe.push('ECHO.', 'ECHO Puoi spegnere il computer.');
+  if (voce.spegni) righe.push('ECHO.', t('ECHO Puoi spegnere il computer.'));
   return righe.join('\r\n') + '\r\n';
 }
 
 const escRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Prepara il disco per l'accensione: AVVIO.BAT per un gioco, oppure niente.
-export async function preparaAvvio({ voce = null, profilo = null } = {}) {
+export async function preparaAvvio({ voce = null, profilo = null, tastiera = 'it' } = {}) {
   const d = await Disco.apri();
   const v = d.vol;
+  // Tastiera del DOS: la riga KEYB IT di AUTOEXEC.BAT resta o diventa un REM (americana). Solo la riga
+  // scritta da crea-disco: una tastiera scelta a mano in AUTOEXEC.BAT non si tocca.
+  if (v.exists('\\AUTOEXEC.BAT')) {
+    const a = v.readText('\\AUTOEXEC.BAT');
+    const re = /^(REM )?(LH C:\\DOS\\KEYB IT,437,C:\\DOS\\KEYBOARD\.SYS)[^\S\r\n]*$/mi;
+    const b = a.replace(re, (m, rem, riga) => (tastiera === 'us' ? `REM ${riga}` : riga));
+    if (b !== a) v.writeFile('\\AUTOEXEC.BAT', b);
+  }
   const path = '\\RETRO486\\AVVIO.BAT';
   if (!v.exists('\\RETRO486')) v.mkdir('\\RETRO486');
   if (voce) {
@@ -106,6 +115,6 @@ export async function preparaAvvio({ voce = null, profilo = null } = {}) {
     v.remove(path);
   }
   // Windows 3.11, se c'è: driver video e audio secondo l'hardware con cui si accende
-  if (profilo?.hw) { try { adattaWindows(v, profilo.hw); } catch (e) { console.warn('[Retro486] SYSTEM.INI non adattato:', e.message); } }
+  if (profilo?.hw) { try { adattaWindows(v, profilo.hw, { tastiera }); } catch (e) { console.warn('[Retro486] SYSTEM.INI non adattato:', e.message); } }
   await d.salva();
 }

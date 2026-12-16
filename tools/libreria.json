@@ -13,10 +13,23 @@
       "avvio": "SIERRA.COM",
       "profilo": "dx33",
       "audio": {
-        "mt32": { "file": "RESOURCE.CFG", "chiave": "soundDrv", "valore": "MT32.DRV" },
-        "adlib": { "file": "RESOURCE.CFG", "chiave": "soundDrv", "valore": "ADL.DRV" }
+        "mt32": {
+          "file": "RESOURCE.CFG",
+          "chiave": "soundDrv",
+          "valore": "MT32.DRV"
+        },
+        "adlib": {
+          "file": "RESOURCE.CFG",
+          "chiave": "soundDrv",
+          "valore": "ADL.DRV"
+        }
       },
-      "note": "Si gioca scrivendo i comandi in italiano: guarda la ragazza, prendi il telo, inventario. Musica per Roland MT-32 o AdLib."
+      "note": "Si gioca scrivendo i comandi in italiano: guarda la ragazza, prendi il telo, inventario. Musica per Roland MT-32 o AdLib.",
+      "en": {
+        "sottotitolo": "Passionate Patti in Pursuit of the Pulsating Pectorals — Italian translation",
+        "genere": "Adventure",
+        "note": "Played by typing commands in Italian: guarda la ragazza (look at the girl), prendi il telo (take the towel), inventario. Music for Roland MT-32 or AdLib."
+      }
     },
     {
       "id": "fta2",
@@ -31,7 +44,12 @@
       "profilo": "dx4-100",
       "cd": "fta2-dati.iso",
       "copertina": "fta2.png",
-      "note": "Testi, libri e nomi in italiano, voci in inglese con i sottotitoli. Immagini, suoni e voci si leggono dal CD (D:), che si inserisce da solo. Serve memoria estesa: profilo da 32 MB consigliato. Restauro: github.com/Indr1d-C0ld/faery-tale-adventure-2-ita"
+      "note": "Testi, libri e nomi in italiano, voci in inglese con i sottotitoli. Immagini, suoni e voci si leggono dal CD (D:), che si inserisce da solo. Serve memoria estesa: profilo da 32 MB consigliato. Restauro: github.com/Indr1d-C0ld/faery-tale-adventure-2-ita",
+      "en": {
+        "sottotitolo": "Halls of the Dead — restoration and Italian translation",
+        "genere": "Role-playing game",
+        "note": "Texts, books and names in Italian, voices in English with subtitles. Images, sounds and voices are read from the CD (D:), which is inserted automatically. Needs extended memory: the 32 MB profile is recommended. Restoration: github.com/Indr1d-C0ld/faery-tale-adventure-2-ita"
+      }
     }
   ]
 }

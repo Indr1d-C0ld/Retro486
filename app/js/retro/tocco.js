@@ -6,10 +6,11 @@
 //           il puntatore va dove si tocca.
 // Tastiera: tasti che sul tablet mancano (Esc, F1-F10, frecce, Invio, Tab, Ctrl, Alt, Maiusc
 //           e altri) più "ABC", che apre la tastiera del sistema: le lettere digitate arrivano al
-//           PC emulato come tasti della tastiera italiana (MS-DOS ha KEYB IT).
+//           PC emulato come tasti della tastiera scelta in CONFIGURA (italiana, KEYB IT, o americana).
 
 import { h } from '../ui.js';
 import { CODE_TO_XT } from '../input.js';
+import { t, tastiera } from './lingua.js';
 
 export const touchPrincipale = () => matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches);
 
@@ -72,10 +73,23 @@ const SIMBOLI = {
   'è': [0, 'BracketLeft'], 'é': [1, 'BracketLeft'], 'ò': [0, 'Semicolon'], 'ç': [1, 'Semicolon'], 'à': [0, 'Quote'], '°': [1, 'Quote'],
   'ù': [0, 'Backslash'], '§': [1, 'Backslash'], 'ì': [0, 'Equal'], '^': [1, 'Equal'],
 };
+// La stessa cosa sulla tastiera americana (quando in CONFIGURA il PC ha la tastiera US).
+const SIMBOLI_US = {
+  ' ': [0, 'Space'], '.': [0, 'Period'], ',': [0, 'Comma'], '/': [0, 'Slash'], '?': [1, 'Slash'], ';': [0, 'Semicolon'], ':': [1, 'Semicolon'],
+  '\'': [0, 'Quote'], '"': [1, 'Quote'], '[': [0, 'BracketLeft'], '{': [1, 'BracketLeft'], ']': [0, 'BracketRight'], '}': [1, 'BracketRight'],
+  '\\': [0, 'Backslash'], '|': [1, 'Backslash'], '-': [0, 'Minus'], '_': [1, 'Minus'], '=': [0, 'Equal'], '+': [1, 'Equal'], '`': [0, 'Backquote'], '~': [1, 'Backquote'],
+  '!': [1, 'Digit1'], '@': [1, 'Digit2'], '#': [1, 'Digit3'], '$': [1, 'Digit4'], '%': [1, 'Digit5'], '^': [1, 'Digit6'], '&': [1, 'Digit7'], '*': [1, 'Digit8'],
+  '(': [1, 'Digit9'], ')': [1, 'Digit0'], '<': [1, 'Comma'], '>': [1, 'Period'],
+};
 function tastoPerCarattere(c) {
   if (/^[a-z]$/.test(c)) return [0, `Key${c.toUpperCase()}`];
   if (/^[A-Z]$/.test(c)) return [1, `Key${c}`];
   if (/^[0-9]$/.test(c)) return [0, `Digit${c}`];
+  if (tastiera() === 'us') {
+    if (SIMBOLI_US[c]) return SIMBOLI_US[c];
+    const nuda = c.normalize('NFD').replace(/\p{M}+/gu, ''); // è -> e: la tastiera americana non ha accentate
+    return nuda !== c && nuda.length === 1 ? tastoPerCarattere(nuda) : null;
+  }
   return SIMBOLI[c] || null;
 }
 
@@ -83,7 +97,7 @@ const premi = (emu, codice, giu) => { const x = CODE_TO_XT[codice]; if (x !== un
 
 export function creaTastiera(emu, { riporta } = {}) {
   const mod = new Set(); // Ctrl, Alt, Maiusc "agganciati" fino al prossimo tasto
-  const testoMod = { ControlLeft: 'Ctrl', AltLeft: 'Alt', ShiftLeft: 'Maiusc' };
+  const testoMod = { ControlLeft: t('Ctrl'), AltLeft: t('Alt'), ShiftLeft: t('Maiusc') };
   // I tasti partono uno alla volta (premuto, 40 ms, rilasciato): una parola digitata di colpo non
   // sovrappone i tasti, e un Maiusc per una lettera non tocca quella dopo.
   let coda = Promise.resolve();
@@ -113,7 +127,7 @@ export function creaTastiera(emu, { riporta } = {}) {
   };
 
   // tastiera del sistema per lettere, cifre e simboli
-  const campo = h('input.r-tastiera-campo', { type: 'text', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: false, 'aria-label': 'Testo da digitare nel PC emulato' });
+  const campo = h('input.r-tastiera-campo', { type: 'text', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: false, 'aria-label': t('Testo da digitare nel PC emulato') });
   campo.addEventListener('beforeinput', (e) => {
     e.preventDefault();
     if (e.inputType === 'deleteContentBackward') return invia('Backspace');
@@ -128,10 +142,10 @@ export function creaTastiera(emu, { riporta } = {}) {
   campo.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); invia('Enter'); } });
 
   const riga = (...tasti) => h('div.r-tastiera-riga', null, ...tasti);
-  const el = h('div.r-tastiera', { hidden: true, role: 'group', 'aria-label': 'Tastiera a schermo' },
-    riga(tasto('Esc', 'Escape'), ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => tasto(`F${n}`, `F${n}`)), tasto('Canc', 'Delete'), tasto('⌫', 'Backspace', 1.5)),
+  const el = h('div.r-tastiera', { hidden: true, role: 'group', 'aria-label': t('Tastiera a schermo') },
+    riga(tasto('Esc', 'Escape'), ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => tasto(`F${n}`, `F${n}`)), tasto(t('Canc'), 'Delete'), tasto('⌫', 'Backspace', 1.5)),
     riga(tasto('Tab', 'Tab', 1.5), modificatore('ControlLeft'), modificatore('AltLeft'), modificatore('ShiftLeft'), tasto('S', 'KeyS'), tasto('N', 'KeyN'), tasto('Y', 'KeyY'),
-      tasto('Spazio', 'Space', 3), tasto('Invio', 'Enter', 2),
+      tasto(t('Spazio'), 'Space', 3), tasto(t('Invio'), 'Enter', 2),
       h('button.r-tasto', { type: 'button', onclick: () => { campo.focus(); } }, 'ABC'),
       tasto('◀', 'ArrowLeft'), tasto('▲', 'ArrowUp'), tasto('▼', 'ArrowDown'), tasto('▶', 'ArrowRight')),
     campo);

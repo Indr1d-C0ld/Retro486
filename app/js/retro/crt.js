@@ -9,35 +9,36 @@
 //
 // Il canvas originale resta sotto, trasparente, e continua a ricevere mouse e
 // tastiera: il CRT è solo una lente.
+import { t } from './lingua.js';
 
 export const PARAMS = [
   // chiave, etichetta, min, max, passo, gruppo
-  ['curvature', 'Curvatura', 0, 0.25, 0.005, 'Geometria'],
-  ['cornerRadius', 'Angoli arrotondati', 0, 0.12, 0.005, 'Geometria'],
-  ['stretchX', 'Allungamento orizzontale', 0.85, 1.15, 0.005, 'Geometria'],
-  ['stretchY', 'Allungamento verticale', 0.85, 1.15, 0.005, 'Geometria'],
-  ['offsetX', 'Posizione orizzontale', -0.08, 0.08, 0.002, 'Geometria'],
-  ['offsetY', 'Posizione verticale', -0.08, 0.08, 0.002, 'Geometria'],
-  ['overscan', 'Overscan', 0.9, 1.1, 0.005, 'Geometria'],
-  ['scanlines', 'Scanline', 0, 1, 0.01, 'Fosfori'],
-  ['scanlineSharp', 'Scanline: definizione', 0.5, 4, 0.05, 'Fosfori'],
-  ['mask', 'Maschera dei fosfori', 0, 1, 0.01, 'Fosfori'],
-  ['maskType', 'Tipo di maschera (0 griglia, 1 punti, 2 fessure)', 0, 2, 1, 'Fosfori'],
-  ['maskSize', 'Passo della maschera (pixel)', 2, 6, 1, 'Fosfori'],
-  ['persistence', 'Persistenza', 0, 0.9, 0.01, 'Fosfori'],
-  ['bloom', 'Bloom', 0, 1.5, 0.01, 'Fosfori'],
-  ['phosphor', 'Fosfori (0 colore, 1 verde, 2 ambra, 3 bianco)', 0, 3, 1, 'Fosfori'],
-  ['brightness', 'Luminosità', 0.5, 1.6, 0.01, 'Immagine'],
-  ['contrast', 'Contrasto', 0.5, 1.6, 0.01, 'Immagine'],
-  ['saturation', 'Saturazione', 0, 1.6, 0.01, 'Immagine'],
-  ['sharpness', 'Nitidezza', 0, 1, 0.01, 'Immagine'],
-  ['gamma', 'Gamma', 1.6, 2.8, 0.01, 'Immagine'],
-  ['vignette', 'Vignettatura', 0, 1, 0.01, 'Immagine'],
-  ['rgbShift', 'Separazione RGB (convergenza)', 0, 3, 0.05, 'Segnale'],
-  ['noise', 'Rumore analogico', 0, 0.15, 0.002, 'Segnale'],
-  ['flicker', 'Sfarfallio', 0, 0.1, 0.002, 'Segnale'],
-  ['jitter', 'Instabilità orizzontale', 0, 1, 0.01, 'Segnale'],
-  ['glass', 'Riflesso del vetro', 0, 1, 0.01, 'Segnale'],
+  ['curvature', t('Curvatura'), 0, 0.25, 0.005, t('Geometria')],
+  ['cornerRadius', t('Angoli arrotondati'), 0, 0.12, 0.005, t('Geometria')],
+  ['stretchX', t('Allungamento orizzontale'), 0.85, 1.15, 0.005, t('Geometria')],
+  ['stretchY', t('Allungamento verticale'), 0.85, 1.15, 0.005, t('Geometria')],
+  ['offsetX', t('Posizione orizzontale'), -0.08, 0.08, 0.002, t('Geometria')],
+  ['offsetY', t('Posizione verticale'), -0.08, 0.08, 0.002, t('Geometria')],
+  ['overscan', 'Overscan', 0.9, 1.1, 0.005, t('Geometria')],
+  ['scanlines', 'Scanline', 0, 1, 0.01, t('Fosfori')],
+  ['scanlineSharp', t('Scanline: definizione'), 0.5, 4, 0.05, t('Fosfori')],
+  ['mask', t('Maschera dei fosfori'), 0, 1, 0.01, t('Fosfori')],
+  ['maskType', t('Tipo di maschera (0 griglia, 1 punti, 2 fessure)'), 0, 2, 1, t('Fosfori')],
+  ['maskSize', t('Passo della maschera (pixel)'), 2, 6, 1, t('Fosfori')],
+  ['persistence', t('Persistenza'), 0, 0.9, 0.01, t('Fosfori')],
+  ['bloom', 'Bloom', 0, 1.5, 0.01, t('Fosfori')],
+  ['phosphor', t('Fosfori (0 colore, 1 verde, 2 ambra, 3 bianco)'), 0, 3, 1, t('Fosfori')],
+  ['brightness', t('Luminosità'), 0.5, 1.6, 0.01, t('Immagine')],
+  ['contrast', t('Contrasto'), 0.5, 1.6, 0.01, t('Immagine')],
+  ['saturation', t('Saturazione'), 0, 1.6, 0.01, t('Immagine')],
+  ['sharpness', t('Nitidezza'), 0, 1, 0.01, t('Immagine')],
+  ['gamma', 'Gamma', 1.6, 2.8, 0.01, t('Immagine')],
+  ['vignette', t('Vignettatura'), 0, 1, 0.01, t('Immagine')],
+  ['rgbShift', t('Separazione RGB (convergenza)'), 0, 3, 0.05, t('Segnale')],
+  ['noise', t('Rumore analogico'), 0, 0.15, 0.002, t('Segnale')],
+  ['flicker', t('Sfarfallio'), 0, 0.1, 0.002, t('Segnale')],
+  ['jitter', t('Instabilità orizzontale'), 0, 1, 0.01, t('Segnale')],
+  ['glass', t('Riflesso del vetro'), 0, 1, 0.01, t('Segnale')],
 ];
 
 const BASE = {
@@ -48,13 +49,13 @@ const BASE = {
 };
 
 export const PRESETS = {
-  spento: { nome: 'Spento (pixel nitidi)', enabled: false },
+  spento: { nome: t('Spento (pixel nitidi)'), enabled: false },
   vga14: { nome: 'VGA 14" 1992', ...BASE },
   trinitron: { nome: 'Trinitron 15"', ...BASE, curvature: 0.025, cornerRadius: 0.02, maskType: 0, mask: 0.45, scanlines: 0.35, rgbShift: 0.2, glass: 0.15, vignette: 0.2 },
-  svga17: { nome: 'SVGA 17" (fine)', ...BASE, curvature: 0.03, scanlines: 0.15, mask: 0.2, maskType: 1, maskSize: 2, bloom: 0.2, rgbShift: 0.15, noise: 0.005, sharpness: 0.85 },
-  economico: { nome: 'Monitor economico usurato', ...BASE, curvature: 0.1, scanlines: 0.55, mask: 0.45, maskType: 2, rgbShift: 1.4, noise: 0.05, flicker: 0.04, jitter: 0.35, bloom: 0.6, sharpness: 0.3, saturation: 0.85 },
-  verde: { nome: 'Monocromatico fosfori verdi', ...BASE, phosphor: 1, mask: 0.1, persistence: 0.45, bloom: 0.6, rgbShift: 0 },
-  ambra: { nome: 'Monocromatico ambra', ...BASE, phosphor: 2, mask: 0.1, persistence: 0.4, bloom: 0.55, rgbShift: 0 },
+  svga17: { nome: t('SVGA 17" (fine)'), ...BASE, curvature: 0.03, scanlines: 0.15, mask: 0.2, maskType: 1, maskSize: 2, bloom: 0.2, rgbShift: 0.15, noise: 0.005, sharpness: 0.85 },
+  economico: { nome: t('Monitor economico usurato'), ...BASE, curvature: 0.1, scanlines: 0.55, mask: 0.45, maskType: 2, rgbShift: 1.4, noise: 0.05, flicker: 0.04, jitter: 0.35, bloom: 0.6, sharpness: 0.3, saturation: 0.85 },
+  verde: { nome: t('Monocromatico fosfori verdi'), ...BASE, phosphor: 1, mask: 0.1, persistence: 0.45, bloom: 0.6, rgbShift: 0 },
+  ambra: { nome: t('Monocromatico ambra'), ...BASE, phosphor: 2, mask: 0.1, persistence: 0.4, bloom: 0.55, rgbShift: 0 },
 };
 
 const VS = `#version 300 es

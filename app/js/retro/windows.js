@@ -70,9 +70,15 @@ export function sceltePerHw(hw) {
 
 // testo: SYSTEM.INI; hw: l'hardware del profilo; ha(nome): il file c'è in WINDOWS\SYSTEM.
 // risoluzione: 1, 2 o 3 per imporla, altrimenti resta quella scritta in SYSTEM.INI (di serie 800x600).
-export function adattaSystemIni(testo, hw, ha, { risoluzione = null } = {}) {
+export function adattaSystemIni(testo, hw, ha, { risoluzione = null, tastiera = null } = {}) {
   const ini = new IniWin(testo);
   const s = sceltePerHw(hw);
+
+  // tastiera: italiana (kbdit.dll) o americana (nessuna dll); un'altra scelta fatta dentro Windows resta
+  if (tastiera && ini.libera('keyboard', 'keyboard.dll', 'kbdit.dll')) {
+    if (tastiera === 'us') ini.set('keyboard', 'keyboard.dll', '');
+    else if (ha('KBDIT.DLL')) ini.set('keyboard', 'keyboard.dll', 'kbdit.dll');
+  }
 
   const drv = (ini.get('boot', 'display.drv') || '').toLowerCase();
   if (drv === 'vga.drv' || drv === 'svga256.drv') {

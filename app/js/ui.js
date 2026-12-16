@@ -1,5 +1,6 @@
 // Web86Box - small widget toolkit: menus, dialogs, message boxes, tooltips.
 // Visual behaviour follows the Qt widgets 86Box uses.
+import { t } from './retro/lingua.js';
 
 export const ICONS = 'icons/';
 
@@ -230,7 +231,7 @@ export function dialog({ title, icon: iconName, body, buttons = [{ label: 'OK', 
     const titleBar = h('div.dialog-title', null,
       iconName ? icon(iconName) : null,
       h('span.title', { id: idTitolo }, title || '86Box'),
-      h('button.close', { title: 'Chiudi', 'aria-label': 'Chiudi', onclick: () => chiudiSeSiPuo('chiudi') }, '✕'));
+      h('button.close', { title: t('Chiudi'), 'aria-label': t('Chiudi'), onclick: () => chiudiSeSiPuo('chiudi') }, '✕'));
     const bodyEl = h('div.dialog-body');
     if (body) bodyEl.append(...(Array.isArray(body) ? body : [body]));
     const btnRow = h('div.dialog-buttons');
@@ -323,7 +324,7 @@ export function messageBox({ title = '86Box', header, text, kind = 'info', butto
   });
 }
 
-export function confirm(text, { title = '86Box', yes = 'Sì', no = 'No', header } = {}) {
+export function confirm(text, { title = '86Box', yes = t('Sì'), no = 'No', header } = {}) {
   return messageBox({ title, header, text, kind: 'question', buttons: [{ label: yes, value: true, default: true }, { label: no, value: false }] });
 }
 
@@ -340,7 +341,7 @@ export function prompt(label, value = '', { title = '86Box', validate } = {}) {
         if (msg) { err.textContent = msg; return false; }
         return true;
       }, value: true },
-      { label: 'Annulla', value: false },
+      { label: t('Annulla'), value: false },
     ],
     onOpen: () => setTimeout(() => { input.focus(); input.select(); }, 0),
   }).then((ok) => (ok ? input.value : null));

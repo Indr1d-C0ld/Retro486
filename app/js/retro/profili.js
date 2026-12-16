@@ -7,38 +7,39 @@
 
 import { Ini } from '../ini.js';
 import { deviceSection } from '../catalog.js';
+import { t } from './lingua.js';
 
 export const VM = 'retro486';          // nome della macchina nello storage del browser
 export const HDD = { file: 'c.img', spt: 63, heads: 16, cyl: 500 };
 
 export const PREDEFINITI = [
   {
-    id: 'dx33', nome: 'IBM compatibile 1992', anno: 1992,
-    descrizione: 'Il 486 di riferimento: gira in tempo reale nel browser.',
+    id: 'dx33', nome: t('IBM compatibile 1992'), anno: 1992,
+    descrizione: t('Il 486 di riferimento: gira in tempo reale nel browser.'),
     hw: { machine: 'vli486sv2g', cpu_family: 'i486dx', cpu_speed: 33333333, jit: true, ram: 8, video: 's3_86c805_vlb',
       sound: 'sb16', midi: 'mt32', mpu: true, mouse: 'ps2', fdd_a: '35_2hd', fdd_b: '525_2hd', cdrom: true },
   },
   {
-    id: 'dx2-66', nome: 'Gaming Rig 1994', anno: 1994,
-    descrizione: 'DX2-66 su VLB con S3 Trio64 e sintetizzatore General MIDI: il PC di Doom. In tempo reale con il ricompilatore dinamico.',
+    id: 'dx2-66', nome: t('Gaming Rig 1994'), anno: 1994,
+    descrizione: t('DX2-66 su VLB con S3 Trio64 e sintetizzatore General MIDI: il PC di Doom. In tempo reale con il ricompilatore dinamico.'),
     hw: { machine: 'vli486sv2g', cpu_family: 'i486dx2', cpu_speed: 66666666, jit: true, ram: 16, video: 's3_trio64_vlb',
       sound: 'sb16', midi: 'opl4-ml', mpu: true, mouse: 'ps2', fdd_a: '35_2hd', fdd_b: 'none', cdrom: true },
   },
   {
-    id: 'dx4-100', nome: 'Top di gamma 1995', anno: 1995,
-    descrizione: 'Intel DX4 a 100 MHz, 32 MB: il massimo del Socket 3. Richiede il ricompilatore dinamico.',
+    id: 'dx4-100', nome: t('Top di gamma 1995'), anno: 1995,
+    descrizione: t('Intel DX4 a 100 MHz, 32 MB: il massimo del Socket 3. Richiede il ricompilatore dinamico.'),
     hw: { machine: 'vli486sv2g', cpu_family: 'idx4', cpu_speed: 100000000, jit: true, ram: 32, video: 's3_trio64_vlb',
       sound: 'sb16', midi: 'opl4-ml', mpu: true, mouse: 'ps2', fdd_a: '35_2hd', fdd_b: 'none', cdrom: true },
   },
   {
-    id: 'sx25', nome: 'PC economico 1991', anno: 1991,
-    descrizione: '486SX a 25 MHz senza coprocessore, 4 MB, Sound Blaster Pro e musica AdLib.',
+    id: 'sx25', nome: t('PC economico 1991'), anno: 1991,
+    descrizione: t('486SX a 25 MHz senza coprocessore, 4 MB, Sound Blaster Pro e musica AdLib.'),
     hw: { machine: 'vli486sv2g', cpu_family: 'i486sx', cpu_speed: 25000000, ram: 4, video: 'et4000ax',
       sound: 'sbprov2', midi: 'none', mpu: false, mouse: 'ps2', fdd_a: '35_2hd', fdd_b: '525_2hd', cdrom: false },
   },
   {
-    id: 'win31', nome: 'Postazione Windows 3.11', anno: 1994,
-    descrizione: 'DX2-66, 16 MB e Tseng ET4000/W32 per Windows 3.11 a 256 colori, con General MIDI.',
+    id: 'win31', nome: t('Postazione Windows 3.11'), anno: 1994,
+    descrizione: t('DX2-66, 16 MB e Tseng ET4000/W32 per Windows 3.11 a 256 colori, con General MIDI.'),
     hw: { machine: 'vli486sv2g', cpu_family: 'i486dx2', cpu_speed: 66666666, jit: true, ram: 16, video: 'et4000w32_vlb',
       sound: 'sb16', midi: 'opl4-ml', mpu: true, mouse: 'ps2', fdd_a: '35_2hd', fdd_b: 'none', cdrom: true },
   },
@@ -53,13 +54,13 @@ export function mhz(hz) { return `${Math.floor(hz / 1e6 + 0.01)} MHz`; }
 export function costo(hz, jit = false) {
   const m = hz / 1e6;
   if (jit) {
-    if (m <= 100) return { livello: 0, testo: 'tempo reale' };
-    if (m <= 133) return { livello: 1, testo: 'esigente' };
-    return { livello: 2, testo: 'molto esigente' };
+    if (m <= 100) return { livello: 0, testo: t('tempo reale') };
+    if (m <= 133) return { livello: 1, testo: t('esigente') };
+    return { livello: 2, testo: t('molto esigente') };
   }
-  if (m <= 40) return { livello: 0, testo: 'tempo reale' };
-  if (m <= 66) return { livello: 1, testo: 'esigente' };
-  return { livello: 2, testo: 'molto esigente' };
+  if (m <= 40) return { livello: 0, testo: t('tempo reale') };
+  if (m <= 66) return { livello: 1, testo: t('esigente') };
+  return { livello: 2, testo: t('molto esigente') };
 }
 
 // CPU idonee per una scheda madre: [{ family, famIndex, cpu, cpuIndex, label, speed }]
@@ -96,12 +97,12 @@ export function ramChoices(machine) {
 export function verifica(catalog, hw) {
   const errs = [];
   const m = catalog.machine(hw.machine);
-  if (!m || !m.a) { errs.push(`Scheda madre non disponibile: ${hw.machine}`); return errs; }
+  if (!m || !m.a) { errs.push(t('Scheda madre non disponibile: {0}', hw.machine)); return errs; }
   if (!cpuChoices(catalog, m).some((c) => c.family === hw.cpu_family && c.speed === hw.cpu_speed))
-    errs.push('CPU non supportata da questa scheda madre');
+    errs.push(t('CPU non supportata da questa scheda madre'));
   const dev = (key, id) => !id || id === 'none' || catalog.list(key, m).some((d) => d.i === id);
-  if (!dev('video', hw.video)) errs.push(`Scheda video non compatibile: ${hw.video}`);
-  if (!dev('sound', hw.sound)) errs.push(`Scheda audio non compatibile: ${hw.sound}`);
+  if (!dev('video', hw.video)) errs.push(t('Scheda video non compatibile: {0}', hw.video));
+  if (!dev('sound', hw.sound)) errs.push(t('Scheda audio non compatibile: {0}', hw.sound));
   return errs;
 }
 
@@ -222,6 +223,6 @@ export function riassunto(catalog, p) {
   ];
 }
 
-export function floppyName(t) {
-  return { '35_2hd': '3½" 1,44 MB', '35_2dd': '3½" 720 KB', '35_2ed': '3½" 2,88 MB', '525_2hd': '5¼" 1,2 MB', '525_2dd': '5¼" 360 KB', none: '—' }[t] || t;
+export function floppyName(tipo) {
+  return { '35_2hd': t('3½" 1,44 MB'), '35_2dd': '3½" 720 KB', '35_2ed': t('3½" 2,88 MB'), '525_2hd': t('5¼" 1,2 MB'), '525_2dd': '5¼" 360 KB', none: '—' }[tipo] || tipo;
 }

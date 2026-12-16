@@ -9,6 +9,7 @@ import * as storage from './storage.js';
 import { VMFiles, ACCEPT, manageFilesDialog } from './files.js';
 import { openSettings } from './settings.js';
 import { showAbout } from './about.js';
+import { t } from './retro/lingua.js';
 
 const SB = { CASSETTE: 0x00, CARTRIDGE: 0x10, FLOPPY: 0x20, CDROM: 0x30, RDISK: 0x40, MO: 0x50, TAPE: 0x60, HDD: 0x70, NETWORK: 0x80, SOUND: 0x90 };
 const HDD_BUSES = [['mfm', 1, 'MFM/RLL'], ['xta', 2, 'XTA'], ['esdi', 3, 'ESDI'], ['ide', 7, 'IDE'], ['atapi', 8, 'ATAPI'], ['scsi', 9, 'SCSI']];
@@ -76,7 +77,7 @@ export class MainWindow {
     this.input = new Input(this.emu, this.canvas, {
       onCaptureChange: (c) => {
         this.screen.classList.toggle('captured', c);
-        this.showHint(c ? 'Ctrl+Fine o tasto centrale per liberare il mouse' : '');
+        this.showHint(c ? t('Ctrl+Fine o tasto centrale per liberare il mouse') : '');
         this.updateTitle();
       },
       shouldHandleKeys: (e) => !isDialogOpen() && !document.querySelector('.menu') && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLSelectElement) && !(e.target instanceof HTMLTextAreaElement),
@@ -163,7 +164,7 @@ export class MainWindow {
     if (this.emu.paused) parts.push('PAUSED');
     else parts.push(`${this.speed}%`);
     if (mi) parts.push(`${mi.machine_name} - ${mi.cpu}`);
-    if (this.input && !this.input.absolute && this.input.mouseEnabled) parts.push(this.input.captured ? 'Ctrl+Fine libera il mouse' : 'Clic sullo schermo per usare il mouse');
+    if (this.input && !this.input.absolute && this.input.mouseEnabled) parts.push(this.input.captured ? t('Ctrl+Fine libera il mouse') : t('Clic sullo schermo per usare il mouse'));
     document.title = parts.join(' - ');
     this.sbText.textContent = `${this.emu.paused ? 'Paused' : `${this.speed}%`}${mi ? ` · ${mi.machine_name}` : ''}`;
   }
@@ -337,7 +338,7 @@ export class MainWindow {
     this.screen.requestFullscreen?.({ navigationUI: 'hide' }).then(() => {
       // Let Esc and other system keys reach the guest where supported.
       navigator.keyboard?.lock?.().catch(() => {});
-      this.showHint(navigator.keyboard?.lock ? 'Per uscire dallo schermo intero: Ctrl+Alt+PagGiù, o tieni premuto Esc' : 'Per uscire dallo schermo intero: Esc o Ctrl+Alt+PagGiù');
+      this.showHint(navigator.keyboard?.lock ? t('Per uscire dallo schermo intero: Ctrl+Alt+PagGiù, o tieni premuto Esc') : t('Per uscire dallo schermo intero: Esc o Ctrl+Alt+PagGiù'));
     }).catch(() => {});
   }
 
@@ -424,7 +425,7 @@ export class MainWindow {
     await this.syncIni();
     const result = await openSettings({ catalog: this.catalog, ini: this.ini, vm: this.vm, files: this.files.settingsHelper() });
     if (result) {
-      if (await confirm('Salvare le impostazioni? La macchina emulata si riavvia.\n\nIn Retro486 valgono fino allo spegnimento: alla prossima accensione il portale riparte dal profilo. Per tenerle usa CONFIGURA, "Impostazioni avanzate 86Box...", e salva il profilo.', { yes: 'Salva', no: 'Annulla' })) {
+      if (await confirm(t('Salvare le impostazioni? La macchina emulata si riavvia.\n\nIn Retro486 valgono fino allo spegnimento: alla prossima accensione il portale riparte dal profilo. Per tenerle usa CONFIGURA, "Impostazioni avanzate 86Box...", e salva il profilo.'), { yes: t('Salva'), no: t('Annulla') })) {
         await storage.writeFile(`vms/${this.vm}/86box.cfg`, result.toString());
         this.ini = result;
         this.emu.command('reload_config');

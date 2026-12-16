@@ -17,6 +17,7 @@ dischi, profili e supporti.
 - [In breve](#in-breve)
 - [Immagini](#immagini)
 - [Il portale, sezione per sezione](#il-portale-sezione-per-sezione)
+- [Italiano e inglese](#italiano-e-inglese)
 - [La macchina emulata](#la-macchina-emulata)
 - [Joystick e pad](#joystick-e-pad)
 - [Aggiungere giochi dal portale](#aggiungere-giochi-dal-portale)
@@ -48,7 +49,7 @@ dischi, profili e supporti.
 | **Monitor** | CRT in WebGL2 (curvatura, scanline, maschera dei fosfori, bloom, persistenza...) con ripiego su Canvas 2D senza GPU; cornice sempre in 4:3, solo schermo, schermo intero, rumori d'epoca |
 | **Server** | Apache + PHP 8.4 su Balthasar: hard disk compresso (6,5 MB), copia di fabbrica, profili, CMOS, floppy e CD; sito aperto, scritture solo per l'admin (Basic Auth) |
 | **Browser** | Chrome, Edge, Firefox recenti: servono SharedArrayBuffer (la pagina è isolata con COOP/COEP) e l'Origin Private File System. La build è a 32 bit e non chiede memory64; Safari non è stato provato. Su tablet e telefono lo schermo fa da trackpad e c'è una tastiera a schermo |
-| **Versione** | 0.8.0 (dicembre 2026): usabile su tablet (trackpad e tastiera a schermo), tastiera e dialoghi accessibili, nessun lavoro perso, immagine dell'hard disk da ricaricare. Vedi [Versioni](#versioni) |
+| **Versione** | 0.9.0 (dicembre 2026): portale in italiano e in inglese, tastiera del PC italiana o americana; dalla 0.8 anche su tablet e telefono. Vedi [Versioni](#versioni) |
 
 ## Immagini
 
@@ -66,6 +67,32 @@ dischi, profili e supporti.
 | Windows 3.11 a 800x600 in 256 colori, installato dalla libreria | *Solo schermo*: il tubo catodico in 4:3 senza menu né barre |
 | ![Faery Tale Adventure II](docs/img/13-fta2.png) | ![Velocità prima e dopo la 0.7](docs/img/14-velocita.png) |
 | Faery Tale Adventure II in italiano a 640x480 VESA, con immagini e voci dal CD su D:; con la 0.7 il DX4-100 gira all'80% | Velocità rispetto a un 486 vero, 0.6.1 e 0.7.0: Windows 3.11, FTA2, Larry 3 |
+
+## Italiano e inglese
+
+![La LIBRERIA in inglese](docs/img/16-inglese.png)
+
+Il portale parla italiano o inglese. Il pulsante **EN** / **IT** nella barra di stato cambia lingua e
+la ricorda nel browser. Alla prima visita si usa l'italiano se il browser è in italiano, altrimenti
+l'inglese; nel server di sviluppo sempre l'italiano, perché le prove automatiche cercano i testi
+italiani.
+
+- **Come funziona.** I testi restano scritti in italiano nel codice: `t('Accendi')`
+  (`app/js/retro/lingua.js`) restituisce l'italiano o la traduzione di `app/js/retro/lingua-en.js`, con
+  i segnaposto `{0}`, `{1}` per i valori. Un testo senza traduzione resta in italiano, e nel server di
+  sviluppo la console lo segnala.
+- **Cosa resta in italiano.**
+  - I dati delle schede dei giochi aggiunti dall'admin. Quelle di serie hanno un campo `en` in
+    `tools/libreria.json`.
+  - I nomi dei supporti.
+  - Gli errori che arrivano dalle API.
+  - Quello che è italiano per scelta: MS-DOS 6.22, Windows 3.11 e le traduzioni di Larry 3 e FTA2.
+  - Menu e finestre di 86Box sono in inglese in tutte e due le lingue.
+- **Tastiera del PC.** In CONFIGURA, *Tastiera del PC* sceglie fra la tastiera italiana (`KEYB IT` in
+  MS-DOS, `kbdit.dll` in Windows 3.11) e quella americana. Di serie segue la lingua del portale.
+  All'accensione il portale riattiva o commenta la riga `KEYB IT` di `AUTOEXEC.BAT` e imposta il
+  `[keyboard]` di `SYSTEM.INI`. Una tastiera scelta a mano in quei file resta com'è. La tastiera a
+  schermo dei tablet traduce i caratteri nella stessa disposizione.
 
 ## Il portale, sezione per sezione
 
@@ -266,7 +293,7 @@ se la GPU perde il contesto WebGL il monitor torna all'immagine di 86Box finché
 Con un mouse "tablet" in CONFIGURA il puntatore va dove si tocca. Il pulsante **Tastiera** apre i tasti
 che al tablet mancano: Esc, F1-F10, frecce, Tab, Invio, Canc, Ctrl, Alt e Maiusc, che restano agganciati
 fino al tasto dopo. **ABC** apre la tastiera del sistema: lettere, cifre e simboli arrivano al PC come
-tasti della tastiera italiana (MS-DOS ha `KEYB IT`), accentate comprese
+tasti della tastiera scelta in CONFIGURA (italiana, con le accentate, o americana)
 (`app/js/retro/tocco.js`). Nel portale i pulsanti diventano alti 44 px, e SISTEMA spiega tutto questo.
 
 **Da tastiera.** Le righe dell'esplora-disco e i profili si scorrono con le frecce, Invio apre e Spazio
@@ -729,7 +756,8 @@ Ogni versione pubblicata ha il suo tag su GitHub (`v0.X.Y`) e un post nel diario
 
 | Versione | Data | Novità |
 |---|---|---|
-| **0.8.0** | 16/12/2026 | Esperienza d'uso. Su tablet e telefoni lo schermo fa da trackpad e c'è una tastiera a schermo (Esc, F1-F10, frecce, modificatori; ABC per la tastiera del sistema, tradotta in tasti italiani); pulsanti da 44 px; solo schermo sugli schermi piccoli. Righe e profili da tastiera, focus visibile, dialoghi in italiano con Tab trattenuto, focus restituito e niente doppi clic; barre di avanzamento che bloccano la tastiera. Conferme prima di perdere modifiche, *Carica un'immagine (.img)*, errori in parole con *Riprova*, pannelli lenti che non sovrascrivono quelli nuovi, libreria e supporti anche senza server, profilo con CD proposto ai giochi su CD. Alla macchina: tasti mai bloccati, pad nell'ordine di collegamento, audio che riparte, CRT che regge la perdita del contesto WebGL, uscita sicura |
+| **0.9.0** | 16/12/2026 | Portale in inglese oltre che in italiano: pulsante EN/IT nella barra di stato, scelta iniziale dalla lingua del browser, circa 370 testi tradotti (`app/js/retro/lingua.js`, `lingua-en.js`), schede dei giochi di serie in inglese, errori del file system tradotti. *Tastiera del PC* in CONFIGURA: italiana o americana, di serie come la lingua, applicata a MS-DOS (`KEYB IT`), a Windows 3.11 (`kbdit.dll`) e alla tastiera a schermo |
+| 0.8.0 | 16/12/2026 | Esperienza d'uso. Su tablet e telefoni lo schermo fa da trackpad e c'è una tastiera a schermo (Esc, F1-F10, frecce, modificatori; ABC per la tastiera del sistema, tradotta in tasti italiani); pulsanti da 44 px; solo schermo sugli schermi piccoli. Righe e profili da tastiera, focus visibile, dialoghi in italiano con Tab trattenuto, focus restituito e niente doppi clic; barre di avanzamento che bloccano la tastiera. Conferme prima di perdere modifiche, *Carica un'immagine (.img)*, errori in parole con *Riprova*, pannelli lenti che non sovrascrivono quelli nuovi, libreria e supporti anche senza server, profilo con CD proposto ai giochi su CD. Alla macchina: tasti mai bloccati, pad nell'ordine di collegamento, audio che riparte, CRT che regge la perdita del contesto WebGL, uscita sicura |
 | 0.7.2 | 16/12/2026 | Ricompilatore: la cache di traduzione degli indirizzi resta valida quando la CPU passa al ring 3, invece di svuotarsi quasi 2 milioni di volte in 50 secondi. Windows 3.11 esegue circa il 22% di istruzioni in più per secondo reale, mentre la percentuale nella barra di stato scende dall'86% al 77-78% perché la CPU emulata non paga più quelle ricerche (vedi [Fra un blocco e l'altro](#fra-un-blocco-e-laltro-collegamento-dei-blocchi-e-cache-di-traduzione)). Il collegamento diretto fra blocchi è scritto ma spento, perché nel browser non conviene. Oracolo: 0 divergenze; prove d'uso in Windows, FTA2 e Larry 3 |
 | 0.7.1 | 16/12/2026 | Correzioni minori dall'audit, dati e server: ZIP con controllo di CRC e lunghezze, cartelle vuote e date; driver audio scelti dentro Windows rispettati; FAT con nomi non digitabili, `.`/`..` e dispositivi rifiutati, attributi conservati, directory danneggiate innocue; il disco nel browser senza seconda copia in memoria e protetto da altre schede; 409 quando un altro dispositivo admin ha salvato; scritture del server una alla volta e mai su JSON danneggiati; solo immagini di floppy e CD fra i supporti; cache di Apache e impronta anche su `86Box.mjs`; pubblicazione con controlli e verifica che non scrive |
 | 0.7.0 | 16/12/2026 | Il ricompilatore compila anche i blocchi con chiamate all'interprete: Windows 3.11 dal 59-61% al 69-85%, FTA2 dal 55-58% al 70-83%, Larry 3 sempre al 100%; oracolo esteso e build di profilo (`-DWJIT_PROFILE`). Le copie di sicurezza dell'hard disk sul server si scaricano solo con l'account admin |
