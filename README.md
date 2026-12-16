@@ -5,7 +5,8 @@ WebAssembly emula la macchina componente per componente (BIOS e chipset reali, C
 S3, Sound Blaster 16, Roland MT-32), con **MS-DOS 6.22 italiano** già installato su un hard disk preparato
 da zero, un **portale in stile BIOS/DOS** per configurare l'hardware, esplorare il disco, lanciare i giochi e
 regolare un **monitor CRT emulato**, e un piccolo backend PHP su Balthasar, il server di casa, che conserva
-dischi, profili e supporti.
+dischi, profili e supporti. Il portale parla **italiano e inglese**. Su **tablet e telefono** si usa con un
+trackpad e una tastiera a schermo. C'è anche un'**app Android**, che lo apre a schermo intero.
 
 ![Il portale: la scheda SISTEMA](docs/img/01-sistema.png)
 
@@ -45,11 +46,13 @@ dischi, profili e supporti.
 | **Emulatore** | 86Box 7.0 (core originale) in WebAssembly a 32 bit con thread, dal port [Web86Box](https://github.com/Xeon3D/Web86Box), con il ricompilatore dinamico di 86Box portato a WebAssembly (interprete sempre disponibile) |
 | **Macchina di riferimento** | ASUS VL/I-486SV2GX4 (SiS 471, VLB, Award BIOS 4.51G) · Intel i486DX-33 · 8 MB · S3 86c805 VLB · Sound Blaster 16 · Roland MT-32 su MPU-401 (in alternativa General MIDI Yamaha OPL4-ML) |
 | **Configurabile** | 64 CPU reali per questa scheda (Intel, AMD, Cyrix: dal 486SX-20 al 5x86-160 e al Pentium OverDrive), ogni scheda madre 486 di 86Box con BIOS disponibile, RAM, video, audio, MIDI, joystick e pad, mouse, floppy, CD-ROM, e il dialogo completo delle impostazioni di 86Box |
-| **Sistema** | MS-DOS 6.22 italiano, menu di avvio XMS+EMS / XMS / minimo, CD-ROM su D:, mouse, tastiera italiana, `BLASTER` impostato. Facoltativo: Windows 3.11 già pronto, installabile dalla libreria |
+| **Sistema** | MS-DOS 6.22 italiano, menu di avvio XMS+EMS / XMS / minimo, CD-ROM su D:, mouse, tastiera italiana o americana (scelta in CONFIGURA), `BLASTER` impostato. Facoltativo: Windows 3.11 già pronto, installabile dalla libreria |
 | **Giochi** | Libreria con avvio diretto, giochi aggiunti dal portale da un archivio ZIP; di serie Leisure Suit Larry 3 nella traduzione italiana di [melchior-larry3](https://github.com/Indr1d-C0ld/leisure-suit-larry-3-ita) e Faery Tale Adventure II nel restauro italiano di [melchior-fta2](https://github.com/Indr1d-C0ld/faery-tale-adventure-2-ita), con i dati su un CD che il portale inserisce da sé |
 | **Monitor** | CRT in WebGL2 (curvatura, scanline, maschera dei fosfori, bloom, persistenza...) con ripiego su Canvas 2D senza GPU; cornice sempre in 4:3, solo schermo, schermo intero, rumori d'epoca |
 | **Server** | Apache + PHP 8.4 su Balthasar: hard disk compresso (6,5 MB), copia di fabbrica, profili, CMOS, floppy e CD; sito aperto, scritture solo per l'admin (Basic Auth) |
 | **Browser** | Chrome, Edge, Firefox recenti: servono SharedArrayBuffer (la pagina è isolata con COOP/COEP) e l'Origin Private File System. La build è a 32 bit e non chiede memory64; Safari non è stato provato. Su tablet e telefono lo schermo fa da trackpad e c'è una tastiera a schermo |
+| **Lingue** | Portale in italiano e in inglese (pulsante EN/IT), con la tastiera del PC emulato che segue la lingua; MS-DOS, Windows 3.11 e i giochi restano italiani |
+| **App** | App Android (Trusted Web Activity, APK nelle release su GitHub) che apre il sito a schermo intero; il sito si installa come app anche da Chrome sul computer |
 | **Versione** | 0.9.1 (dicembre 2026): app Android (Trusted Web Activity) e sito installabile; dalla 0.9 portale in italiano e in inglese. Vedi [Versioni](#versioni) |
 
 ## Immagini
@@ -68,6 +71,10 @@ dischi, profili e supporti.
 | Windows 3.11 a 800x600 in 256 colori, installato dalla libreria | *Solo schermo*: il tubo catodico in 4:3 senza menu né barre |
 | ![Faery Tale Adventure II](docs/img/13-fta2.png) | ![Velocità prima e dopo la 0.7](docs/img/14-velocita.png) |
 | Faery Tale Adventure II in italiano a 640x480 VESA, con immagini e voci dal CD su D:; con la 0.7 il DX4-100 gira all'80% | Velocità rispetto a un 486 vero, 0.6.1 e 0.7.0: Windows 3.11, FTA2, Larry 3 |
+| ![Tablet](docs/img/15-tablet.png) | ![In inglese](docs/img/16-inglese.png) |
+| Tablet: `dir /w` scritto con la tastiera a schermo, lo schermo fa da trackpad | La LIBRERIA in inglese, con le schede dei giochi tradotte |
+| ![App Android](docs/img/17-app-android.png) | |
+| L'app Android a schermo intero, senza barra dell'indirizzo | |
 
 ## Italiano e inglese
 
@@ -131,15 +138,19 @@ linea con l'ombra, tasti funzione come in un programma DOS.
 | Tasto | Sezione | Cosa fa |
 |---|---|---|
 | **F1** | SISTEMA | Scheda tecnica della macchina, case con i MHz sul display a 7 segmenti, stato delle unità, accensione (**F10**) |
-| **F2** | CONFIGURA | Profili hardware predefiniti e personali (salvati sul server). Ogni scelta è filtrata sul catalogo di 86Box: solo CPU, schede e periferiche compatibili con la scheda madre. *Impostazioni avanzate 86Box* apre il dialogo completo (wait state, controller, porte, rete, configurazione di ogni dispositivo). Indica quanto è pesante la CPU scelta per il browser |
-| **F3** | HARD DISK | Esplora-disco del C: a macchina spenta: navigazione, anteprima testo/esadecimale, editor per AUTOEXEC.BAT e CONFIG.SYS (code page 437, lettere accentate comprese), caricamento di file e cartelle dal PC anche per trascinamento (nomi lunghi convertiti in 8.3), download di una cartella come ZIP, rinomina, eliminazione, nuova cartella. Riscrive solo i blocchi da 64 KB cambiati. Salvataggio dell'hard disk sul server, ripristino, disco di fabbrica, download dell'immagine |
+| **F2** | CONFIGURA | Profili hardware predefiniti e personali (salvati sul server). Ogni scelta è filtrata sul catalogo di 86Box: solo CPU, schede e periferiche compatibili con la scheda madre. *Impostazioni avanzate 86Box* apre il dialogo completo (wait state, controller, porte, rete, configurazione di ogni dispositivo). Indica quanto è pesante la CPU scelta per il browser. *Tastiera del PC*: italiana o americana, per MS-DOS e Windows 3.11 |
+| **F3** | HARD DISK | Esplora-disco del C: a macchina spenta: navigazione, anteprima testo/esadecimale, editor per AUTOEXEC.BAT e CONFIG.SYS (code page 437, lettere accentate comprese), caricamento di file e cartelle dal PC anche per trascinamento (nomi lunghi convertiti in 8.3), download di una cartella come ZIP, rinomina, eliminazione, nuova cartella. Riscrive solo i blocchi da 64 KB cambiati. Per l'admin *Pubblica l'hard disk sul server*; per tutti *Riscarica dal server*, disco di fabbrica, *Scarica l'immagine* e *Carica un'immagine* per rimetterla |
 | **F4** | LIBRERIA | Giochi installati con *Avvia*: il portale scrive `C:\RETRO486\AVVIO.BAT`, che AUTOEXEC.BAT esegue, e sceglie il driver audio del gioco in base al profilo (MT-32 o AdLib). *Aggiungi un gioco* da un archivio ZIP. Scheda facoltativa di Windows 3.11 |
 | **F5** | MEDIA | Floppy e CD da inserire all'accensione; a macchina accesa si cambiano dal menu Media |
 | **F6** | MONITOR | Il CRT emulato: preset, regolazioni, anteprima |
 
 La macchina accesa usa la finestra di Web86Box (menu Action/View/Media/Tools, barra di stato con l'attività
 dei dischi) dentro la cornice del monitor pixel art, sempre in 4:3. Sopra il monitor: *Rumori*, *Solo schermo*, *CRT*,
-*Schermo intero*. *Torna al portale* spegne il PC.
+*Schermo intero*, e sui dispositivi touch *Tastiera*. *Torna al portale* spegne il PC.
+
+Nella barra di stato in basso: F10 per accendere, la versione pubblicata, *Accedi* per l'admin, **EN** / **IT**
+per la lingua e l'orologio. Le righe dell'esplora-disco e dei profili si usano anche da tastiera (frecce,
+Invio, Spazio).
 
 ## La macchina emulata
 
@@ -781,12 +792,12 @@ vede.
 
 ## Versioni
 
-Ogni versione pubblicata ha il suo tag su GitHub (`v0.X.Y`) e un post nel diario di Balthasar.
+Ogni versione pubblicata ha il suo tag su GitHub (`v0.X.Y`). Dalla 0.7.0 ha anche una release con le note, dalla 0.9.1 con l'APK dell'app Android. Le versioni principali hanno un post nel diario di Balthasar.
 
 | Versione | Data | Novità |
 |---|---|---|
 | **0.9.1** | 16/12/2026 | App Android: Trusted Web Activity con Bubblewrap (`android/`), firmata e collegata al dominio con `assetlinks.json`; manifest web e icone, così il sito si installa anche come app. Corretto un errore all'accensione in inglese sugli schermi piccoli |
-| 0.9.0 | 16/12/2026 | Portale in inglese oltre che in italiano: pulsante EN/IT nella barra di stato, scelta iniziale dalla lingua del browser, circa 370 testi tradotti (`app/js/retro/lingua.js`, `lingua-en.js`), schede dei giochi di serie in inglese, errori del file system tradotti. *Tastiera del PC* in CONFIGURA: italiana o americana, di serie come la lingua, applicata a MS-DOS (`KEYB IT`), a Windows 3.11 (`kbdit.dll`) e alla tastiera a schermo |
+| 0.9.0 | 16/12/2026 | Portale in inglese oltre che in italiano: pulsante EN/IT nella barra di stato, scelta iniziale dalla lingua del browser, circa 370 testi tradotti (`app/js/retro/lingua.js`, `lingua-en.js`), schede dei giochi di serie in inglese, errori del file system tradotti. *Tastiera del PC* in CONFIGURA: italiana o americana, di serie come la lingua, applicata a MS-DOS (`KEYB IT`), a Windows 3.11 (`kbdit.dll`) e alla tastiera a schermo. Se 86Box tarda ad avviarsi (scheda in secondo piano, macchina carica) il portale avvisa e aspetta, invece dell'errore dopo 30 secondi introdotto nella 0.8 |
 | 0.8.0 | 16/12/2026 | Esperienza d'uso. Su tablet e telefoni lo schermo fa da trackpad e c'è una tastiera a schermo (Esc, F1-F10, frecce, modificatori; ABC per la tastiera del sistema, tradotta in tasti italiani); pulsanti da 44 px; solo schermo sugli schermi piccoli. Righe e profili da tastiera, focus visibile, dialoghi in italiano con Tab trattenuto, focus restituito e niente doppi clic; barre di avanzamento che bloccano la tastiera. Conferme prima di perdere modifiche, *Carica un'immagine (.img)*, errori in parole con *Riprova*, pannelli lenti che non sovrascrivono quelli nuovi, libreria e supporti anche senza server, profilo con CD proposto ai giochi su CD. Alla macchina: tasti mai bloccati, pad nell'ordine di collegamento, audio che riparte, CRT che regge la perdita del contesto WebGL, uscita sicura |
 | 0.7.2 | 16/12/2026 | Ricompilatore: la cache di traduzione degli indirizzi resta valida quando la CPU passa al ring 3, invece di svuotarsi quasi 2 milioni di volte in 50 secondi. Windows 3.11 esegue circa il 22% di istruzioni in più per secondo reale, mentre la percentuale nella barra di stato scende dall'86% al 77-78% perché la CPU emulata non paga più quelle ricerche (vedi [Fra un blocco e l'altro](#fra-un-blocco-e-laltro-collegamento-dei-blocchi-e-cache-di-traduzione)). Il collegamento diretto fra blocchi è scritto ma spento, perché nel browser non conviene. Oracolo: 0 divergenze; prove d'uso in Windows, FTA2 e Larry 3 |
 | 0.7.1 | 16/12/2026 | Correzioni minori dall'audit, dati e server: ZIP con controllo di CRC e lunghezze, cartelle vuote e date; driver audio scelti dentro Windows rispettati; FAT con nomi non digitabili, `.`/`..` e dispositivi rifiutati, attributi conservati, directory danneggiate innocue; il disco nel browser senza seconda copia in memoria e protetto da altre schede; 409 quando un altro dispositivo admin ha salvato; scritture del server una alla volta e mai su JSON danneggiati; solo immagini di floppy e CD fra i supporti; cache di Apache e impronta anche su `86Box.mjs`; pubblicazione con controlli e verifica che non scrive |
@@ -825,18 +836,23 @@ L'emulazione gira tutta nel browser: il server consegna file e conserva le copie
 di lavoro (disco, CMOS, configurazione) sta nello storage del browser; *Pubblica l'hard disk sul server* la
 comprime e la invia (il server tiene le tre versioni precedenti, che solo l'admin può scaricare).
 
+L'app Android non porta con sé l'emulatore: apre lo stesso sito in Chrome a schermo intero. Il dominio la
+riconosce con `/.well-known/assetlinks.json`, installato dalla landing di Balthasar (vedi [App Android](#app-android)).
+
 ## Struttura del repository
 
 ```
 app/                   portale (sito statico)
-  index.html
-  js/retro/            portale.js, profili.js, crt.js, disco.js, server.js
+  index.html, manifest.webmanifest   pagina e manifest web (il sito si installa come app)
+  js/retro/            portale.js, profili.js, crt.js, disco.js, server.js, windows.js, rumori.js,
+                       tocco.js (tablet: trackpad e tastiera a schermo), lingua.js e lingua-en.js (inglese)
   js/fat.js            FAT12/16 su immagini disco (browser e Node)
   js/expand.js         decompressione SZDD/KWAJ dei dischi Microsoft
   js/*.js              frontend di Web86Box (GPL-2.0), con piccole modifiche
   css/                 86box.css (Web86Box) e retro486.css (tema BIOS/DOS)
   fonts/vga8x16.woff   font VGA 8x16 dal VGABIOS LGPL (tools/font/crea-font.py)
   assets/pixel/        grafica PixelLab + manifest.json
+  assets/app/          icone dell'app (192, 512 e "maskable")
   profili/nvr/         CMOS predefinite per scheda madre
 api/                   backend PHP
 tools/
@@ -847,9 +863,12 @@ tools/
   86box/               build di 86Box: build-wasm32-jit.sh, patch/, jit/ (backend WebAssembly del ricompilatore)
   win311/              installa.mjs (SETUP senza intervento dentro l'emulatore), pacchetto.mjs, AUTO.SHH
   pacchetti-giochi.mjs un pacchetto ZIP per gioco, dall'hard disk di serie
-  dev/                 misura.mjs, prova-jit.mjs, provajit/ (PROVAJIT.COM), profila.mjs, screenshot.mjs
+  dev/                 router.php (server di sviluppo), misura.mjs, profila.mjs, cputempo.mjs, passi.mjs (prove
+                       d'uso guidate), prova-*.mjs (ospite, libreria, scambio, fabbrica, Windows, JIT, MIDI,
+                       joystick), provajit/ (PROVAJIT.COM), screenshot.mjs
   mbr/  disco/driver/  font/  pixellab/
 deploy/                pubblica.sh, pubblica-dati.sh, balthasar/ (Apache + installatore)
+android/               app Android: twa-manifest.modello.json e prepara.sh (il progetto generato resta fuori da git)
 docs/img/              immagini del README (tools/dev/screenshot.mjs)
 vendor/  (ignorata)    Web86Box con 86Box come sottomodulo, set di ROM di 86Box
 media/   (ignorata)    immagini di MS-DOS 6.22 e Windows 3.11
