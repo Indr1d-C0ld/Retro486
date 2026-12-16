@@ -111,18 +111,23 @@ async function main() {
   const waiting = waitFor(emu, 'state', (s) => Number(s) === State.WAITING || Number(s) === State.ERROR);
   try { await emu.load(); } catch (e) { schermataMessaggio(t('ERRORE'), t('86Box non si carica:\n{0}', e?.message || e), { errore: true }); return; }
   bar.style.width = '70%';
-  const entro = (pr, ms) => Promise.race([pr, new Promise((r) => setTimeout(() => r(null), ms))]);
+  // Se 86Box tarda (scheda in secondo piano: il browser lo rallenta finché non la si guarda; macchina
+  // molto carica) si avvisa e si continua ad aspettare: un errore vero arriva come stato ERROR.
+  const avvisa = (pr, ms, testo) => {
+    const tm = setTimeout(() => avanzamento(testo), ms);
+    return pr.finally(() => clearTimeout(tm));
+  };
+  const lento = t('86Box ci mette più del solito. Se la scheda è in secondo piano, il browser lo rallenta: guardala e riparte. Altrimenti ricarica la pagina.');
   if (emu.state !== State.WAITING) {
-    const st = await entro(waiting, 60000);
-    if (st === null || Number(st) === State.ERROR) {
-      schermataMessaggio(t('ERRORE'), t('86Box non è partito{0}.\n{1}\n\nRicarica la pagina; se si ripete, prova un altro browser o libera memoria chiudendo altre schede.', st === null ? t(' entro un minuto') : '', (emu.log || []).slice(-6).join('\n')), { errore: true, pulsanti: [pulsante(t('Ricarica'), () => location.reload())] });
+    const st = await avvisa(waiting, 30000, lento);
+    if (Number(st) === State.ERROR) {
+      schermataMessaggio(t('ERRORE'), t('86Box non è partito{0}.\n{1}\n\nRicarica la pagina; se si ripete, prova un altro browser o libera memoria chiudendo altre schede.', '', (emu.log || []).slice(-6).join('\n')), { errore: true, pulsanti: [pulsante(t('Ricarica'), () => location.reload())] });
       return;
     }
   }
   const cat = waitFor(emu, 'catalog');
   emu.command('catalog');
-  const catalogo = await entro(cat, 30000);
-  if (!catalogo) { schermataMessaggio(t('ERRORE'), t('86Box non ha mandato l\'elenco dell\'hardware entro 30 secondi. Ricarica la pagina.'), { errore: true, pulsanti: [pulsante(t('Ricarica'), () => location.reload())] }); return; }
+  const catalogo = await avvisa(cat, 30000, lento);
   app.catalog = new Catalog(catalogo);
   bar.style.width = '100%';
 

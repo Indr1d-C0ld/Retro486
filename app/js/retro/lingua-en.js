@@ -13,6 +13,8 @@ export const EN = {
   '86Box non è partito{0}.\n{1}\n\nRicarica la pagina; se si ripete, prova un altro browser o libera memoria chiudendo altre schede.':
     '86Box did not start{0}.\n{1}\n\nReload the page; if it happens again, try another browser or free memory by closing other tabs.',
   ' entro un minuto': ' within a minute',
+  '86Box ci mette più del solito. Se la scheda è in secondo piano, il browser lo rallenta: guardala e riparte. Altrimenti ricarica la pagina.':
+    '86Box is taking longer than usual. If the tab is in the background, the browser slows it down: look at it and it picks up again. Otherwise reload the page.',
   'Ricarica': 'Reload',
   "86Box non ha mandato l'elenco dell'hardware entro 30 secondi. Ricarica la pagina.": '86Box did not send its hardware list within 30 seconds. Reload the page.',
   'ERRORE IMPREVISTO': 'UNEXPECTED ERROR',
