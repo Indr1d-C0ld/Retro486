@@ -44,8 +44,9 @@ export class Emulator extends EventTarget {
     // Retro486: 86Box.mjs e 86Box.wasm devono essere della stessa build. L'impronta scritta in
     // version.json da tools/costruisci.sh entra nell'indirizzo di tutti e due (?v=...), così il
     // browser non accoppia mai un .mjs e un .wasm di build diverse (la pagina restava ferma su
-    // "Carico l'emulatore") e Apache li può tenere in cache a lungo. I thread di 86Box caricano lo
-    // stesso indirizzo del .mjs, impronta compresa.
+    // "Carico l'emulatore") e Apache li può tenere in cache a lungo. I thread di 86Box caricano
+    // "86Box.mjs" senza impronta (l'indirizzo è fisso nel codice di Emscripten), che Apache fa
+    // riconvalidare; il modulo WebAssembly lo ricevono già compilato dalla pagina.
     let impronta = '';
     try { impronta = (await (await fetch(new URL('../version.json', import.meta.url), { cache: 'no-store', signal: AbortSignal.timeout(8000) })).json()).wasm || ''; } catch (e) { console.warn('[Retro486] version.json non letto: 86Box senza impronta', e); }
     const { default: create86Box } = await import(impronta ? `../86Box.mjs?v=${impronta}` : '../86Box.mjs');
