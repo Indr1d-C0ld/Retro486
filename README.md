@@ -28,6 +28,7 @@ dischi, profili e supporti.
 - [L'hard disk C:](#lhard-disk-c)
 - [Il monitor CRT](#il-monitor-crt)
 - [Velocità, onestamente](#velocità-onestamente)
+- [Versioni](#versioni)
 - [Architettura](#architettura)
 - [Struttura del repository](#struttura-del-repository)
 - [Preparazione da zero](#preparazione-da-zero)
@@ -46,7 +47,8 @@ dischi, profili e supporti.
 | **Giochi** | Libreria con avvio diretto, giochi aggiunti dal portale da un archivio ZIP; di serie Leisure Suit Larry 3 nella traduzione italiana di [melchior-larry3](https://github.com/Indr1d-C0ld/leisure-suit-larry-3-ita) e Faery Tale Adventure II nel restauro italiano di [melchior-fta2](https://github.com/Indr1d-C0ld/faery-tale-adventure-2-ita), con i dati su un CD che il portale inserisce da sé |
 | **Monitor** | CRT in WebGL2 (curvatura, scanline, maschera dei fosfori, bloom, persistenza...) con ripiego su Canvas 2D senza GPU; cornice sempre in 4:3, solo schermo, schermo intero, rumori d'epoca |
 | **Server** | Apache + PHP 8.4 su Balthasar: hard disk compresso (6,5 MB), copia di fabbrica, profili, CMOS, floppy e CD; sito aperto, scritture solo per l'admin (Basic Auth) |
-| **Browser** | Chrome, Edge, Firefox recenti (serve memory64: Safari no) |
+| **Browser** | Chrome, Edge, Firefox recenti per computer: servono SharedArrayBuffer (la pagina è isolata con COOP/COEP) e l'Origin Private File System. La build è a 32 bit e non chiede memory64; Safari non è stato provato |
+| **Versione** | 0.7.0 (dicembre 2026): il ricompilatore accelera anche Windows 3.11 e i giochi a 32 bit, vedi [Versioni](#versioni) |
 
 ## Immagini
 
@@ -62,8 +64,8 @@ dischi, profili e supporti.
 | LIBRERIA: avvio diretto dei giochi e Windows 3.11 da installare | MEDIA: i floppy di MS-DOS e il CD di Windows 3.11 |
 | ![Windows 3.11](docs/img/11-windows311.png) | ![Solo schermo](docs/img/12-solo-schermo.png) |
 | Windows 3.11 a 800x600 in 256 colori, installato dalla libreria | *Solo schermo*: il tubo catodico in 4:3 senza menu né barre |
-| ![Faery Tale Adventure II](docs/img/13-fta2.png) | |
-| Faery Tale Adventure II in italiano a 640x480 VESA, con immagini e voci dal CD su D: | |
+| ![Faery Tale Adventure II](docs/img/13-fta2.png) | ![Velocità prima e dopo la 0.7](docs/img/14-velocita.png) |
+| Faery Tale Adventure II in italiano a 640x480 VESA, con immagini e voci dal CD su D:; con la 0.7 il DX4-100 gira all'80% | Velocità rispetto a un 486 vero, 0.6.1 e 0.7.0: Windows 3.11, FTA2, Larry 3 |
 
 ## Il portale, sezione per sezione
 
@@ -105,7 +107,10 @@ Profili predefiniti:
 | Gaming Rig 1994 | i486DX2-66, 16 MB, S3 Trio64, SB16, General MIDI | tempo reale (JIT) |
 | Top di gamma 1995 | iDX4-100, 32 MB, S3 Trio64, SB16, General MIDI | tempo reale (JIT) |
 | PC economico 1991 | i486SX-25, 4 MB, ET4000, SB Pro 2 | tempo reale (interprete) |
-| Postazione Windows 3.11 | i486DX2-66, 16 MB, Tseng ET4000/W32, SB16, General MIDI | 69-80% con Windows (JIT), vedi sotto |
+| Postazione Windows 3.11 | i486DX2-66, 16 MB, Tseng ET4000/W32, SB16, General MIDI | 69-85% con Windows (JIT), vedi sotto |
+
+Con i giochi DOS in modalità protetta a 32 bit il JIT non tiene sempre il tempo reale: Faery Tale
+Adventure II sul *Top di gamma 1995* gira al 70-83%.
 
 ## Joystick e pad
 
@@ -189,7 +194,7 @@ bash deploy/pubblica-dati.sh        # lo manda su Balthasar
 ```
 
 **Velocità.** Nelle prove (Chromium senza finestra, grafica software, Melchior sotto carico) Windows sul
-DX2-66, fermo su Program Manager, gira al 69-80% con il ricompilatore (era al 59-61% prima che il
+DX2-66, fermo su Program Manager, gira al 69-85% con il ricompilatore (era al 59-61% prima che il
 ricompilatore compilasse anche i blocchi con istruzioni di sistema, vedi
 [Il ricompilatore in modalità protetta](#il-ricompilatore-in-modalità-protetta)) e al 40-45% con
 l'interprete, mentre un gioco DOS sullo stesso profilo tiene il 100%. Su un browser con GPU non è stato
@@ -356,6 +361,10 @@ non è peggiorato. FTA2 oscilla molto con entrambe le build, anche dentro la ste
 dal 19% al 47%). Le ultime misure sono state prese sul portale v0.6.1 alternando nuova, vecchia e
 nuova: 83%, 31%, 79%. Il 22% della nuova build è una misura isolata, cominciata con il carico a 38.
 
+Controllo sulla build pubblicata come 0.7.0, con Melchior meno carico (carico medio fra 7 e 17): Windows
+3.11 su Program Manager all'85%, FTA2 in gioco al 79% (minimo 71%), Larry 3 sul DX2-66 al 100% (minimo
+96%).
+
 **Dove va il tempo adesso.** Un profilo della CPU di FTA2 in gioco (`tools/dev/profila.mjs`, build con i
 nomi delle funzioni; il profiler rallenta molto, le proporzioni sono indicative) dà:
 - 31% al codice compilato;
@@ -444,6 +453,25 @@ vede.
   interpreta (FTA2 e Windows ci arrivano). Serve una tabella di funzioni espandibile
   (`-sALLOW_TABLE_GROWTH=1`).
 
+## Versioni
+
+Ogni versione pubblicata ha il suo tag su GitHub (`v0.X.Y`) e un post nel diario di Balthasar.
+
+| Versione | Data | Novità |
+|---|---|---|
+| **0.7.0** | 16/12/2026 | Il ricompilatore compila anche i blocchi con chiamate all'interprete: Windows 3.11 dal 59-61% al 69-85%, FTA2 dal 55-58% al 70-83%, Larry 3 sempre al 100%; oracolo esteso e build di profilo (`-DWJIT_PROFILE`). Le copie di sicurezza dell'hard disk sul server si scaricano solo con l'account admin |
+| 0.6.1 | 15/12/2026 | Faery Tale Adventure II in italiano nella Libreria, con i dati su CD; repository pubblico. Correzioni dall'audit: il FAT non perde file se il disco si riempie, nomi con accenti e nomi riservati, download dei CD a flusso con controllo dello spazio, accensione protetta da errori e doppi avvii, la libreria scorre su schermi piccoli, pacchetti dei giochi di serie installabili dalla Libreria, upload del disco controllato sul server |
+| 0.6.0 | 27/11/2026 | Sito aperto a tutti: ognuno gioca con il suo hard disk nel browser; scrive sul server solo l'admin (*Accedi*) |
+| 0.5.1 | 25/11/2026 | Impronta della build nell'indirizzo di `86Box.wasm`: niente più blocchi all'avvio per un emulatore vecchio nella cache |
+| 0.5.0 | 25/11/2026 | Windows 3.11 pronto all'uso dalla Libreria, disco di fabbrica per ripartire da zero |
+| 0.4.1 | 25/11/2026 | HARD DISK: niente "null" fra i pulsanti quando un'azione non è disponibile |
+| 0.4.0 | 25/11/2026 | General MIDI, *Solo schermo*, rumori d'epoca, file trascinati dal computer e cartelle scaricate in ZIP |
+| 0.3.0 | 24/11/2026 | Joystick e pad, giochi aggiunti da un archivio ZIP |
+| 0.2.1 | 24/11/2026 | Monitor CRT e schermo sempre in 4:3 |
+| 0.2.0 | 24/11/2026 | Ricompilatore dinamico (JIT) in WebAssembly, build wasm32 |
+| 0.1.1 | 19/11/2026 | Cattura del mouse affidabile |
+| 0.1.0 | 19/11/2026 | Prima versione pubblicata su Balthasar |
+
 ## Architettura
 
 ```
@@ -456,7 +484,7 @@ vede.
 │ Web86Box: finestra, input, audio              │ ◀──────────── │ dati/dischi/c.img.gz     │
 │  canvas ──▶ CRT WebGL2 / Canvas 2D            │               │ dati/media, nvr, json    │
 ├───────────────────────────────────────────────┤  roms/...     │ roms/ (BIOS, MT-32)      │
-│ 86Box.wasm (memory64, thread)                 │ ◀──────────── │ 86Box.wasm, portale      │
+│ 86Box.wasm (wasm32, thread, JIT → wasm)       │ ◀──────────── │ 86Box.wasm, portale      │
 │  CPU, chipset, S3, SB16, MPU-401, Munt        │               └──────────────────────────┘
 │  /opfs: vms/retro486/{86box.cfg, c.img, nvr}  │                 Basic Auth, COOP/COEP
 └───────────────────────────────────────────────┘
@@ -464,7 +492,7 @@ vede.
 
 L'emulazione gira tutta nel browser: il server consegna file e conserva le copie di riferimento. La copia
 di lavoro (disco, CMOS, configurazione) sta nello storage del browser; *Salva l'hard disk sul server* la
-comprime e la invia (il server tiene le tre versioni precedenti).
+comprime e la invia (il server tiene le tre versioni precedenti, che solo l'admin può scaricare).
 
 ## Struttura del repository
 
