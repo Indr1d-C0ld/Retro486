@@ -236,7 +236,7 @@ sezione, dal pulsante *Manuali* di ogni scheda e da quello sopra il monitor, che
 in corso senza spegnere il PC. Mentre il lettore è aperto i tasti non arrivano alla macchina emulata.
 
 - **Guide rapide**, scritte per Retro486: dieci giochi, in italiano e in inglese (`app/manuali/<id>.it.md` e
-  `.en.md`). Domande all'avvio, comandi, primi passi. Quella di Stunts ha la tabella delle parole del manuale.
+  `.en.md`, pubblicati come `.md.txt` perché Apache su Balthasar nega i `.md` a tutti i siti). Domande all'avvio, comandi, primi passi. Quella di Stunts ha la tabella delle parole del manuale.
 - **Documenti aperti a tutti**: il manuale italiano e la licenza di DreamWeb, reso gratuito dagli autori.
 - **Documenti riservati** all'admin: i manuali, le mappe e le note degli altri giochi, che sono ancora
   protetti. Stanno in `dati/manuali/riservati/`, chiusa da Apache con la password, indice compreso: chi
@@ -1019,6 +1019,7 @@ stesso). Pubblica il codice scrivibile solo dal proprietario (il gruppo `www-dat
 - la pagina risponde 200;
 - il commit in `version.json` letto dal sito è quello appena pubblicato;
 - una scrittura senza password riceve 401, come le copie di sicurezza dell'hard disk;
+- una guida rapida si apre e i manuali riservati rispondono 401;
 - c'è l'isolamento COOP/COEP;
 - la configurazione di Apache sul server è quella del repository.
 

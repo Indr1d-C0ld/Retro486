@@ -16,7 +16,10 @@ rsync -a --delete \
   --exclude dati --exclude test --exclude index.html --exclude js --exclude css --exclude coi-serviceworker.js \
   "$W86"/ dist/
 # js/ e css/ vengono solo dal portale: --delete toglie i file che in app/ non ci sono più
-rsync -a --exclude js --exclude css app/ dist/
+rsync -a --exclude js --exclude css --exclude /manuali app/ dist/
+# le guide sono Markdown, ma si pubblicano come .md.txt: Apache su Balthasar nega i .md a tutti i siti
+rm -rf dist/manuali; mkdir -p dist/manuali
+for f in app/manuali/*.md; do cp -p "$f" "dist/manuali/$(basename "$f").txt"; done
 rsync -a --delete app/js/ dist/js/
 rsync -a --delete app/css/ dist/css/
 rsync -a --delete api/ dist/api/

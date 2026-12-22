@@ -1,7 +1,7 @@
 {
   "_nota": "Documenti della sezione MANUALI, preparati da tools/prepara-manuali.py. I file non sono nel repository. 'riservato': true = protetto da copyright, lo vede solo l'admin (dati/manuali/riservati, chiuso da Apache). Le guide scritte per Retro486 stanno in app/manuali/<gioco>.<lingua>.md.",
   "documenti": [
-    { "gioco": "dreamweb", "file": "dreamweb-manuale.md", "titolo": "Manuale", "lingua": "it", "sorgente": "media/giochi/orig/dreamweb/manuale/manuale.txt", "formato": "dreamweb", "en": { "titolo": "Manual" } },
+    { "gioco": "dreamweb", "file": "dreamweb-manuale.md.txt", "titolo": "Manuale", "lingua": "it", "sorgente": "media/giochi/orig/dreamweb/manuale/manuale.txt", "formato": "dreamweb", "en": { "titolo": "Manual" } },
     { "gioco": "dreamweb", "file": "dreamweb-licenza.txt", "titolo": "Licenza", "lingua": "en", "sorgente": "media/giochi/orig/dreamweb/license.txt", "en": { "titolo": "Licence" } },
 
     { "gioco": "kots", "file": "kots-manuale.pdf", "titolo": "Manuale", "lingua": "en", "riservato": true, "sorgente": "media/giochi/orig/kots/Knights.of.the.Sky-Manual.pdf", "en": { "titolo": "Manual" } },

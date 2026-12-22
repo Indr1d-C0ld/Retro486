@@ -1,7 +1,8 @@
 // Retro486 - sezione MANUALI: guide, manuali, mappe e soluzioni dei giochi della libreria.
 //
 // Tre provenienze:
-//   manuali/<gioco>.<lingua>.md      le guide rapide scritte per Retro486, pubblicate con il portale
+//   manuali/<gioco>.<lingua>.md.txt  le guide rapide scritte per Retro486, pubblicate con il portale. Finiscono
+//                                    in .txt perché Apache su Balthasar nega i .md a tutti i siti (403)
 //   dati/manuali/                    documenti che si possono distribuire (elenco in stato.php)
 //   dati/manuali/riservati/          documenti protetti da copyright: Apache li dà solo all'admin, e con
 //                                    loro l'elenco, che si legge solo quando serve
@@ -31,9 +32,9 @@ async function leggiRiservati() {
 
 // I documenti di un gioco: la guida, quelli aperti, quelli riservati (solo admin).
 function documenti(app, gioco, ris) {
-  const guida = GUIDE.has(gioco) ? [{ gioco, guida: true, titolo: t('Guida rapida'), url: `manuali/${gioco}.${lingua}.md`, tipo: 'md' }] : [];
+  const guida = GUIDE.has(gioco) ? [{ gioco, guida: true, titolo: t('Guida rapida'), url: `manuali/${gioco}.${lingua}.md.txt`, tipo: 'md' }] : [];
   const altri = [...(app.srv.manuali || []), ...ris].filter((d) => d.gioco === gioco)
-    .map((d) => ({ ...d, titolo: campo(d, 'titolo'), url: `${d.riservato ? RISERVATI : 'dati/manuali/'}${encodeURIComponent(d.file)}`, tipo: d.file.split('.').pop().toLowerCase() }));
+    .map((d) => ({ ...d, titolo: campo(d, 'titolo'), url: `${d.riservato ? RISERVATI : 'dati/manuali/'}${encodeURIComponent(d.file)}`, tipo: /\.md\.txt$/i.test(d.file) ? 'md' : d.file.split('.').pop().toLowerCase() }));
   return [...guida, ...altri];
 }
 
