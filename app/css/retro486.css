@@ -382,7 +382,7 @@ body { background: var(--c0); }
 .r-md li { position: relative; padding-left: 24px; margin-bottom: 6px; }
 .r-md li::before { content: '\25A0'; position: absolute; left: 4px; color: var(--c11); }
 .r-md img { max-width: 100%; display: block; margin: 0 0 12px; background: var(--c15); }
-.r-md kbd { font: inherit; background: var(--c7); color: var(--c0); padding: 0 6px; white-space: nowrap; }
+.r-md kbd { font: inherit; background: var(--c7); color: var(--c0); padding: 0 6px; overflow-wrap: anywhere; }
 .r-md-tab { overflow-x: auto; margin-bottom: 12px; }
 .r-md table { border-collapse: collapse; }
 .r-md th { text-align: left; font-weight: normal; color: var(--c11); }
