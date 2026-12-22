@@ -47,7 +47,7 @@ trackpad e una tastiera a schermo. C'è anche un'**app Android**, che lo apre a 
 | **Macchina di riferimento** | ASUS VL/I-486SV2GX4 (SiS 471, VLB, Award BIOS 4.51G) · Intel i486DX-33 · 8 MB · S3 86c805 VLB · Sound Blaster 16 · Roland MT-32 su MPU-401 (in alternativa General MIDI Yamaha OPL4-ML) |
 | **Configurabile** | 64 CPU reali per questa scheda (Intel, AMD, Cyrix: dal 486SX-20 al 5x86-160 e al Pentium OverDrive), ogni scheda madre 486 di 86Box con BIOS disponibile, RAM, video, audio, MIDI, joystick e pad, mouse, floppy, CD-ROM, e il dialogo completo delle impostazioni di 86Box |
 | **Sistema** | MS-DOS 6.22 italiano, menu di avvio XMS+EMS / XMS / minimo, CD-ROM su D:, mouse, tastiera italiana o americana (scelta in CONFIGURA), `BLASTER` impostato. Facoltativo: Windows 3.11 già pronto, installabile dalla libreria |
-| **Giochi** | Libreria con avvio diretto, giochi aggiunti dal portale da un archivio ZIP; di serie Leisure Suit Larry 3 nella traduzione italiana di [melchior-larry3](https://github.com/Indr1d-C0ld/leisure-suit-larry-3-ita) e Faery Tale Adventure II nel restauro italiano di [melchior-fta2](https://github.com/Indr1d-C0ld/faery-tale-adventure-2-ita), con i dati su un CD che il portale inserisce da sé |
+| **Giochi** | Libreria con avvio diretto, giochi aggiunti dal portale da un archivio ZIP; di serie Leisure Suit Larry 3 nella traduzione italiana di [melchior-larry3](https://github.com/Indr1d-C0ld/leisure-suit-larry-3-ita) e Faery Tale Adventure II nel restauro italiano di [melchior-fta2](https://github.com/Indr1d-C0ld/faery-tale-adventure-2-ita), con i dati su un CD che il portale inserisce da sé. Altri otto titoli DOS: It Came from the Desert, Knights of the Sky, Stunts, SimLife, Wolfenstein 3D, DreamWeb in italiano (dal CD), Street Rod e Street Rod 2. Ogni gioco ha la sua locandina |
 | **Monitor** | CRT in WebGL2 (curvatura, scanline, maschera dei fosfori, bloom, persistenza...) con ripiego su Canvas 2D senza GPU; cornice sempre in 4:3, solo schermo, schermo intero, rumori d'epoca |
 | **Server** | Apache + PHP 8.4 su Balthasar: hard disk compresso (6,5 MB), copia di fabbrica, profili, CMOS, floppy e CD; sito aperto, scritture solo per l'admin (Basic Auth) |
 | **Browser** | Chrome, Edge, Firefox recenti: servono SharedArrayBuffer (la pagina è isolata con COOP/COEP) e l'Origin Private File System. La build è a 32 bit e non chiede memory64; Safari non è stato provato. Su tablet e telefono lo schermo fa da trackpad e c'è una tastiera a schermo |
@@ -359,6 +359,33 @@ Altri comportamenti:
 - un gioco con il CD su un profilo senza lettore propone il profilo giusto;
 - l'admin che esce viene avvisato che il browser ricorda la password fino alla chiusura.
 
+## I giochi DOS della libreria
+
+![Gli otto giochi DOS in esecuzione](docs/img/18-giochi-dos.png)
+
+| Gioco | Anno | Note |
+|---|---|---|
+| It Came from the Desert | 1990 | tastierino numerico e barra spaziatrice; musica MT-32 o AdLib scelta dal profilo (`HUGE.INI`) |
+| Knights of the Sky | 1990 | quattro domande all'avvio: mouse Y, joystick N, VGA 1, AdLib 4 o MT-32 5 |
+| Stunts | 1990 | la parola del manuale che chiede sta in `CODICI.TXT`, nella cartella del gioco |
+| SimLife | 1992 | 800x600 SVGA, col mouse |
+| Wolfenstein 3D | 1992 | i sei episodi |
+| DreamWeb | 1994 | versione CD in italiano, reso gratuito dagli autori; il CD si inserisce da sé |
+| Street Rod | 1989 | 3 per la VGA |
+| Street Rod 2 | 1991 | 3 per la VGA, 1 per l'AdLib |
+
+Tutti partono con il profilo *IBM compatibile 1992*. Chi ha già un hard disk nel browser li aggiunge
+uno per uno con *Installa su C:*, senza perdere niente.
+
+I giochi non sono nel repository. `tools/prepara-giochi.sh` li prende dagli archivi originali, scarta
+quello che non serve, li mette in `media/giochi/dos` con nomi 8.3 e crea il CD di DreamWeb con
+`tools/crea-iso.py`. DreamWeb vuole nella sua cartella `INSTALL.DAT`, un file di un byte che scriveva il
+suo installatore, con la lettera dell'unità dei dati (`D`): se manca, il gioco resta fermo a schermo nero.
+
+Le locandine (256x320) le compone `tools/copertine.py` dalle schermate dei giochi stessi, prese con
+`tools/dev/pilota.mjs`, che avvia un gioco in Chromium headless e accetta tasti, mouse e foto via HTTP.
+Quella di DreamWeb viene dal manuale italiano distribuito con il gioco.
+
 ## L'hard disk C:
 
 `tools/crea-disco.mjs` fa quello che farebbero FDISK, FORMAT C: /S e SETUP, **senza emulatore**, in modo
@@ -387,7 +414,7 @@ Il gioco va avviato con il profilo *Top di gamma 1995*, che ha CD-ROM, 32 MB e V
 `tools/crea_dos.sh` e `tools/crea_iso.py` del progetto melchior-fta2 preparano sia la cartella sia
 l'ISO dalla copia originale. `prepara-dati.sh` copia poi l'ISO in `data/media`.
 
-Il risultato pesa 247 MB e, compresso, 6,5 MB: il browser lo scarica alla prima accensione e lo tiene
+Il risultato pesa 247 MB e, compresso, 15 MB: il browser lo scarica alla prima accensione e lo tiene
 nell'Origin Private File System. `app/js/fat.js` (FAT12/16, lettura e scrittura) è lo stesso modulo in Node
 e nel browser. Segna i blocchi da 64 KB che modifica, e il portale riscrive solo quelli
 (`app/js/retro/disco.js`), senza tenere in memoria una seconda copia del disco. Prima di scrivere
@@ -858,6 +885,9 @@ api/                   backend PHP
 tools/
   crea-disco.mjs       hard disk C: con MS-DOS 6.22, driver e giochi
   libreria.json        i giochi da installare
+  prepara-giochi.sh    dagli archivi originali a media/giochi/dos, e il CD di DreamWeb
+  crea-iso.py          immagini CD ISO 9660 da una cartella
+  copertine.py         le locandine della libreria dalle schermate dei giochi
   prepara-dati.sh      data/: disco compresso, libreria, supporti
   costruisci.sh        dist/: 86Box + ROM + portale + api
   86box/               build di 86Box: build-wasm32-jit.sh, patch/, jit/ (backend WebAssembly del ricompilatore)
@@ -865,7 +895,8 @@ tools/
   pacchetti-giochi.mjs un pacchetto ZIP per gioco, dall'hard disk di serie
   dev/                 router.php (server di sviluppo), misura.mjs, profila.mjs, cputempo.mjs, passi.mjs (prove
                        d'uso guidate), prova-*.mjs (ospite, libreria, scambio, fabbrica, Windows, JIT, MIDI,
-                       joystick), provajit/ (PROVAJIT.COM), screenshot.mjs
+                       joystick), provajit/ (PROVAJIT.COM), screenshot.mjs, pilota.mjs (un gioco
+                       alla volta, comandato via HTTP)
   mbr/  disco/driver/  font/  pixellab/
 deploy/                pubblica.sh, pubblica-dati.sh, balthasar/ (Apache + installatore)
 android/               app Android: twa-manifest.modello.json e prepara.sh (il progetto generato resta fuori da git)
@@ -904,6 +935,8 @@ Hard disk, dati e sito (le immagini di MS-DOS 6.22 in `media/os/msdos-6.22-ita/D
 MT-32 in `~/.local/share/melchior688/mt32/rom/mt32pi`):
 
 ```bash
+bash tools/prepara-giochi.sh                  # i giochi DOS, dagli archivi originali
+python3 tools/copertine.py                    # le locandine, dalle schermate in media/giochi/schermate
 node tools/crea-disco.mjs
 bash tools/prepara-dati.sh
 bash tools/costruisci.sh

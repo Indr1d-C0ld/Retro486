@@ -39,6 +39,8 @@ done
 # progetto melchior-fta2; la parte su C: la copia crea-disco.mjs dalla voce della libreria
 FTA2_ISO=~/Claude/melchior-fta2/build/dos/FTA2DATI.ISO
 [[ -f $FTA2_ISO ]] && cp -u "$FTA2_ISO" data/media/fta2-dati.iso && ET[fta2-dati.iso]="Faery Tale Adventure II - dati (CD)"
+# CD di Dreamweb, creato da tools/prepara-giochi.sh
+[[ -f data/media/dreamweb.iso ]] && ET[dreamweb.iso]="DreamWeb ITA (CD)"
 {
   echo "{"
   first=1

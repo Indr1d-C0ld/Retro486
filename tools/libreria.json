@@ -29,7 +29,8 @@
         "sottotitolo": "Passionate Patti in Pursuit of the Pulsating Pectorals — Italian translation",
         "genere": "Adventure",
         "note": "Played by typing commands in Italian: guarda la ragazza (look at the girl), prendi il telo (take the towel), inventario. Music for Roland MT-32 or AdLib."
-      }
+      },
+      "copertina": "larry3.png"
     },
     {
       "id": "fta2",
@@ -49,6 +50,171 @@
         "sottotitolo": "Halls of the Dead — restoration and Italian translation",
         "genere": "Role-playing game",
         "note": "Texts, books and names in Italian, voices in English with subtitles. Images, sounds and voices are read from the CD (D:), which is inserted automatically. Needs extended memory: the 32 MB profile is recommended. Restoration: github.com/Indr1d-C0ld/faery-tale-adventure-2-ita"
+      }
+    },
+    {
+      "id": "desert",
+      "titolo": "It Came from the Desert",
+      "sottotitolo": "La versione PC di Level 9 del film interattivo di Cinemaware",
+      "editore": "Cinemaware",
+      "anno": 1990,
+      "genere": "Avventura",
+      "sorgente": "~/Claude/melchior-retro486/media/giochi/dos/DESERT",
+      "cartella": "C:\\GIOCHI\\DESERT",
+      "avvio": "DESERT.BAT",
+      "profilo": "dx33",
+      "copertina": "desert.png",
+      "note": "Lizard Breath, 1951: un meteorite, animali strani e quindici giorni per convincere il paese che stanno arrivando le formiche giganti. In inglese. Si gioca col tastierino numerico (8 e 2 per scegliere, 4 e 6) e la barra spaziatrice: alla prima domanda scegli NO per una partita nuova.",
+      "audio": {
+        "mt32": {
+          "file": "HUGE.INI",
+          "chiave": "music",
+          "valore": "ROL.SND 1"
+        },
+        "adlib": {
+          "file": "HUGE.INI",
+          "chiave": "music",
+          "valore": "ADL.SND 1"
+        }
+      },
+      "en": {
+        "sottotitolo": "Level 9's PC version of Cinemaware's interactive movie",
+        "genere": "Adventure",
+        "note": "Lizard Breath, 1951: a meteorite, strange animals and fifteen days to convince the town that giant ants are coming. Played with the numeric keypad (8 and 2 to choose, 4 and 6) and the space bar: answer NO to the first question for a new game."
+      }
+    },
+    {
+      "id": "kots",
+      "titolo": "Knights of the Sky",
+      "sottotitolo": "I duelli aerei della Grande Guerra",
+      "editore": "MicroProse",
+      "anno": 1990,
+      "genere": "Simulatore di volo",
+      "sorgente": "~/Claude/melchior-retro486/media/giochi/dos/KOTS",
+      "cartella": "C:\\GIOCHI\\KOTS",
+      "avvio": "KNIGHTS.COM",
+      "profilo": "dx33",
+      "copertina": "kots.png",
+      "note": "In inglese. All'avvio fa quattro domande: Y per il mouse, N per il joystick, 1 per la VGA a 256 colori, 4 per AdLib o 5 per Roland MT-32. Poi chiede di riconoscere lo stemma di una squadriglia: in questa copia va bene qualunque risposta.",
+      "en": {
+        "sottotitolo": "Dogfights of the Great War",
+        "genere": "Flight simulator",
+        "note": "It asks four questions at startup: Y for the mouse, N for the joystick, 1 for 256-colour VGA, 4 for AdLib or 5 for Roland MT-32. Then it asks you to recognise a squadron insignia: in this copy any answer works."
+      }
+    },
+    {
+      "id": "stunts",
+      "titolo": "Stunts",
+      "sottotitolo": "Giri della morte, ponti che si aprono e l'editor delle piste",
+      "editore": "Brøderbund",
+      "anno": 1990,
+      "genere": "Corse",
+      "sorgente": "~/Claude/melchior-retro486/media/giochi/dos/STUNTS",
+      "cartella": "C:\\GIOCHI\\STUNTS",
+      "avvio": "STUNTS.COM",
+      "profilo": "dx33",
+      "copertina": "stunts.png",
+      "note": "In inglese. Prima della corsa chiede una parola del manuale: le risposte sono in CODICI.TXT, nella cartella del gioco (Apri cartella). Frecce per guidare.",
+      "en": {
+        "sottotitolo": "Loops, drawbridges and the track editor",
+        "genere": "Racing",
+        "note": "Before the race it asks for a word from the manual: the answers are in CODICI.TXT, in the game folder (Open folder). Arrow keys to drive."
+      }
+    },
+    {
+      "id": "simlife",
+      "titolo": "SimLife",
+      "sottotitolo": "Il laboratorio genetico di Maxis",
+      "editore": "Maxis",
+      "anno": 1992,
+      "genere": "Simulazione",
+      "sorgente": "~/Claude/melchior-retro486/media/giochi/dos/SIMLIFE",
+      "cartella": "C:\\GIOCHI\\SIMLIFE",
+      "avvio": "SIMLIFE.BAT",
+      "profilo": "dx33",
+      "copertina": "simlife.png",
+      "note": "Piante, animali e genomi da inventare in un mondo da far vivere. In inglese, a 800x600 in Super VGA, col mouse. Con i mondi grandi rallenta molto, come avvisava Maxis: comincia con quelli piccoli.",
+      "en": {
+        "sottotitolo": "Maxis' genetic playground",
+        "genere": "Simulation",
+        "note": "Plants, animals and genomes to invent, in a world to keep alive. Runs at 800x600 in Super VGA, with the mouse. Large worlds are very slow, as Maxis itself warned: start with small ones."
+      }
+    },
+    {
+      "id": "wolf3d",
+      "titolo": "Wolfenstein 3D",
+      "sottotitolo": "La fuga di B.J. Blazkowicz, tutti e sei gli episodi",
+      "editore": "id Software / Apogee",
+      "anno": 1992,
+      "genere": "Sparatutto",
+      "sorgente": "~/Claude/melchior-retro486/media/giochi/dos/WOLF3D",
+      "cartella": "C:\\GIOCHI\\WOLF3D",
+      "avvio": "WOLF3D.EXE",
+      "profilo": "dx33",
+      "copertina": "wolf3d.png",
+      "note": "In inglese. Frecce per muoversi, Ctrl per sparare, barra spaziatrice per aprire le porte, Alt per spostarsi di lato, Maiusc per correre.",
+      "en": {
+        "sottotitolo": "B.J. Blazkowicz's escape, all six episodes",
+        "genere": "Shooter",
+        "note": "Arrow keys to move, Ctrl to shoot, space bar to open doors, Alt to strafe, Shift to run."
+      }
+    },
+    {
+      "id": "dreamweb",
+      "titolo": "DreamWeb",
+      "sottotitolo": "Versione CD in italiano",
+      "editore": "Empire Interactive",
+      "anno": 1994,
+      "genere": "Avventura",
+      "sorgente": "~/Claude/melchior-retro486/media/giochi/dos/DREAMWEB",
+      "cartella": "C:\\GIOCHI\\DREAMWEB",
+      "avvio": "DREAMWEB.EXE",
+      "profilo": "dx33",
+      "copertina": "dreamweb.png",
+      "note": "Ryan sogna sette persone da uccidere per salvare il mondo. Testi in italiano, voci in inglese. Si gioca col mouse; il CD (D:) si inserisce da solo, Esc salta l'introduzione. Violenza e scene per adulti. Reso gratuito dagli autori, Creative Reality.",
+      "cd": "dreamweb.iso",
+      "en": {
+        "sottotitolo": "CD version in Italian",
+        "genere": "Adventure",
+        "note": "Ryan dreams of seven people he must kill to save the world. Texts in Italian, voices in English. Played with the mouse; the CD (D:) is inserted automatically, Esc skips the introduction. Violence and adult scenes. Released as freeware by its authors, Creative Reality."
+      }
+    },
+    {
+      "id": "srod1",
+      "titolo": "Street Rod",
+      "sottotitolo": "California, 1963: comprare, truccare e sfidare",
+      "editore": "California Dreams",
+      "anno": 1989,
+      "genere": "Corse",
+      "sorgente": "~/Claude/melchior-retro486/media/giochi/dos/SROD1",
+      "cartella": "C:\\GIOCHI\\SROD1",
+      "avvio": "SR.EXE",
+      "profilo": "dx33",
+      "copertina": "srod1.png",
+      "note": "In inglese. All'avvio premi 3 per la VGA. Alla domanda sul colore della chiave in questa copia va bene qualunque risposta. Auto e ricambi si comprano dal giornale; mouse o tastiera.",
+      "en": {
+        "sottotitolo": "California, 1963: buy, tune and race",
+        "genere": "Racing",
+        "note": "Press 3 at startup for VGA. In this copy any answer to the question about the key colour works. Cars and parts are bought from the newspaper; mouse or keyboard."
+      }
+    },
+    {
+      "id": "srod2",
+      "titolo": "Street Rod 2",
+      "sottotitolo": "The Next Generation: l'estate del 1969",
+      "editore": "California Dreams",
+      "anno": 1991,
+      "genere": "Corse",
+      "sorgente": "~/Claude/melchior-retro486/media/giochi/dos/SROD2",
+      "cartella": "C:\\GIOCHI\\SROD2",
+      "avvio": "SR.EXE",
+      "profilo": "dx33",
+      "copertina": "srod2.png",
+      "note": "In inglese. All'avvio premi 3 per la VGA e 1 per l'AdLib. Alla domanda sulla lettera del manuale in questa copia va bene qualunque lettera. Mouse o tastiera.",
+      "en": {
+        "sottotitolo": "The Next Generation: summer of 1969",
+        "genere": "Racing",
+        "note": "Press 3 at startup for VGA and 1 for AdLib. In this copy any letter answers the question about the manual. Mouse or keyboard."
       }
     }
   ]
