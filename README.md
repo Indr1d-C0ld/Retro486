@@ -24,6 +24,7 @@ trackpad e una tastiera a schermo. C'è anche un'**app Android**, che lo apre a 
 - [Joystick e pad](#joystick-e-pad)
 - [Aggiungere giochi dal portale](#aggiungere-giochi-dal-portale)
 - [General MIDI](#general-midi)
+- [Manuali e guide](#manuali-e-guide)
 - [Giochi arrivati dopo](#giochi-arrivati-dopo)
 - [Windows 3.11](#windows-311)
 - [Chi può fare cosa](#chi-può-fare-cosa)
@@ -48,12 +49,13 @@ trackpad e una tastiera a schermo. C'è anche un'**app Android**, che lo apre a 
 | **Configurabile** | 64 CPU reali per questa scheda (Intel, AMD, Cyrix: dal 486SX-20 al 5x86-160 e al Pentium OverDrive), ogni scheda madre 486 di 86Box con BIOS disponibile, RAM, video, audio, MIDI, joystick e pad, mouse, floppy, CD-ROM, e il dialogo completo delle impostazioni di 86Box |
 | **Sistema** | MS-DOS 6.22 italiano, menu di avvio XMS+EMS / XMS / minimo, CD-ROM su D:, mouse, tastiera italiana o americana (scelta in CONFIGURA), `BLASTER` impostato. Facoltativo: Windows 3.11 già pronto, installabile dalla libreria |
 | **Giochi** | Libreria con avvio diretto, giochi aggiunti dal portale da un archivio ZIP; di serie Leisure Suit Larry 3 nella traduzione italiana di [melchior-larry3](https://github.com/Indr1d-C0ld/leisure-suit-larry-3-ita) e Faery Tale Adventure II nel restauro italiano di [melchior-fta2](https://github.com/Indr1d-C0ld/faery-tale-adventure-2-ita), con i dati su un CD che il portale inserisce da sé. Altri otto titoli DOS: It Came from the Desert, Knights of the Sky, Stunts, SimLife, Wolfenstein 3D, DreamWeb in italiano (dal CD), Street Rod e Street Rod 2. Ogni gioco ha la sua locandina |
+| **Manuali** | Una guida rapida per ognuno dei dieci giochi, in italiano e in inglese, leggibile anche a macchina accesa; il manuale italiano di DreamWeb; documenti riservati e caricabili dall'admin |
 | **Monitor** | CRT in WebGL2 (curvatura, scanline, maschera dei fosfori, bloom, persistenza...) con ripiego su Canvas 2D senza GPU; cornice sempre in 4:3, solo schermo, schermo intero, rumori d'epoca |
 | **Server** | Apache + PHP 8.4 su Balthasar: hard disk compresso (6,5 MB), copia di fabbrica, profili, CMOS, floppy e CD; sito aperto, scritture solo per l'admin (Basic Auth) |
 | **Browser** | Chrome, Edge, Firefox recenti: servono SharedArrayBuffer (la pagina è isolata con COOP/COEP) e l'Origin Private File System. La build è a 32 bit e non chiede memory64; Safari non è stato provato. Su tablet e telefono lo schermo fa da trackpad e c'è una tastiera a schermo |
 | **Lingue** | Portale in italiano e in inglese (pulsante EN/IT), con la tastiera del PC emulato che segue la lingua; MS-DOS, Windows 3.11 e i giochi restano italiani |
 | **App** | App Android (Trusted Web Activity, APK nelle release su GitHub) che apre il sito a schermo intero; il sito si installa come app anche da Chrome sul computer |
-| **Versione** | 0.9.1 (dicembre 2026): app Android (Trusted Web Activity) e sito installabile; dalla 0.9 portale in italiano e in inglese. Vedi [Versioni](#versioni) |
+| **Versione** | 0.10.0 (dicembre 2026): sezione MANUALI con le guide rapide; dalla 0.9.1 app Android (Trusted Web Activity) e sito installabile, dalla 0.9 portale in italiano e in inglese. Vedi [Versioni](#versioni) |
 
 ## Immagini
 
@@ -73,8 +75,8 @@ trackpad e una tastiera a schermo. C'è anche un'**app Android**, che lo apre a 
 | Faery Tale Adventure II in italiano a 640x480 VESA, con immagini e voci dal CD su D:; con la 0.7 il DX4-100 gira all'80% | Velocità rispetto a un 486 vero, 0.6.1 e 0.7.0: Windows 3.11, FTA2, Larry 3 |
 | ![Tablet](docs/img/15-tablet.png) | ![In inglese](docs/img/16-inglese.png) |
 | Tablet: `dir /w` scritto con la tastiera a schermo, lo schermo fa da trackpad | La LIBRERIA in inglese, con le schede dei giochi tradotte |
-| ![App Android](docs/img/17-app-android.png) | |
-| L'app Android a schermo intero, senza barra dell'indirizzo | |
+| ![App Android](docs/img/17-app-android.png) | ![Manuali](docs/img/19-manuali.png) |
+| L'app Android a schermo intero, senza barra dell'indirizzo | MANUALI: la guida rapida di Knights of the Sky |
 
 ## Italiano e inglese
 
@@ -143,9 +145,10 @@ linea con l'ombra, tasti funzione come in un programma DOS.
 | **F4** | LIBRERIA | Giochi installati con *Avvia*: il portale scrive `C:\RETRO486\AVVIO.BAT`, che AUTOEXEC.BAT esegue, e sceglie il driver audio del gioco in base al profilo (MT-32 o AdLib). *Aggiungi un gioco* da un archivio ZIP. Scheda facoltativa di Windows 3.11 |
 | **F5** | MEDIA | Floppy e CD da inserire all'accensione; a macchina accesa si cambiano dal menu Media |
 | **F6** | MONITOR | Il CRT emulato: preset, regolazioni, anteprima |
+| **F7** | MANUALI | Le guide rapide e i documenti di ogni gioco: testi, mappe e PDF. Le apre anche il pulsante *Manuali* sulle schede della LIBRERIA |
 
 La macchina accesa usa la finestra di Web86Box (menu Action/View/Media/Tools, barra di stato con l'attività
-dei dischi) dentro la cornice del monitor pixel art, sempre in 4:3. Sopra il monitor: *Rumori*, *Solo schermo*, *CRT*,
+dei dischi) dentro la cornice del monitor pixel art, sempre in 4:3. Sopra il monitor: *Manuali* (la guida del gioco in corso), *Rumori*, *Solo schermo*, *CRT*,
 *Schermo intero*, e sui dispositivi touch *Tastiera*. *Torna al portale* spegne il PC.
 
 Nella barra di stato in basso: F10 per accendere, la versione pubblicata, *Accedi* per l'admin, **EN** / **IT**
@@ -224,6 +227,31 @@ misura il livello dell'uscita audio. Senza sintetizzatore il livello resta a zer
 giudicata a orecchio. I giochi della libreria con partitura per MT-32 (Larry 3) con un sintetizzatore
 General MIDI usano il driver AdLib.
 
+## Manuali e guide
+
+![A macchina accesa: la guida sopra il gioco](docs/img/20-manuali-in-gioco.png)
+
+La sezione **MANUALI** (F7) raccoglie i documenti dei giochi della libreria. Si aprono in tre modi: dalla
+sezione, dal pulsante *Manuali* di ogni scheda e da quello sopra il monitor, che mostra la guida del gioco
+in corso senza spegnere il PC. Mentre il lettore è aperto i tasti non arrivano alla macchina emulata.
+
+- **Guide rapide**, scritte per Retro486: dieci giochi, in italiano e in inglese (`app/manuali/<id>.it.md` e
+  `.en.md`). Domande all'avvio, comandi, primi passi. Quella di Stunts ha la tabella delle parole del manuale.
+- **Documenti aperti a tutti**: il manuale italiano e la licenza di DreamWeb, reso gratuito dagli autori.
+- **Documenti riservati** all'admin: i manuali, le mappe e le note degli altri giochi, che sono ancora
+  protetti. Stanno in `dati/manuali/riservati/`, chiusa da Apache con la password, indice compreso: chi
+  visita il sito non ne vede nemmeno i titoli.
+
+I testi e le mappe si leggono nel portale (un clic ingrandisce l'immagine), i PDF si aprono in un'altra
+scheda o si scaricano. L'admin aggiunge un documento con *+ Aggiungi*: PDF, immagine o testo UTF-8, fino a
+100 MB (4 MB per i testi). Nasce riservato, se non si spunta *Aperto a tutti*. `api/manuali.php` riconosce il
+tipo dal contenuto e non dal nome, quindi una pagina HTML diventa testo semplice, e può eliminare solo i
+documenti caricati dal portale.
+
+`tools/manuali.json` è il catalogo dei documenti di serie; `tools/prepara-manuali.py` li converte dagli
+archivi originali in `data/manuali/` (testi in UTF-8, manuale di DreamWeb in Markdown, `.doc` con
+LibreOffice). Come i giochi, i documenti non sono nel repository.
+
 ## Giochi arrivati dopo
 
 Il disco di un visitatore è quello che il suo browser ha scaricato la prima volta. Quando nella
@@ -293,6 +321,8 @@ del sito si perdono (*Scarica l'immagine* ne fa una copia).
 | Profili personali | nel proprio browser | sul server, per tutti |
 | *Pubblica l'hard disk sul server* | no | sì |
 | *Aggiungi un gioco*, modifica e rimozione delle schede | no | sì |
+| Guide rapide e manuale di DreamWeb | sì | sì |
+| Gli altri manuali; aggiungere ed eliminare documenti | no | sì |
 | Supporti, CMOS sul server | no | sì |
 
 L'admin entra con *Accedi* nella barra di stato: `api/accedi.php` chiede l'account (Basic Auth di Apache,
@@ -823,7 +853,8 @@ Ogni versione pubblicata ha il suo tag su GitHub (`v0.X.Y`). Dalla 0.7.0 ha anch
 
 | Versione | Data | Novità |
 |---|---|---|
-| **0.9.1** | 16/12/2026 | App Android: Trusted Web Activity con Bubblewrap (`android/`), firmata e collegata al dominio con `assetlinks.json`; manifest web e icone, così il sito si installa anche come app. Corretto un errore all'accensione in inglese sugli schermi piccoli |
+| **0.10.0** | 22/12/2026 | Sezione MANUALI (F7) e pulsante *Manuali* sulle schede dei giochi e sopra il monitor: venti guide rapide (dieci giochi, italiano e inglese), manuale di DreamWeb aperto a tutti, altri documenti riservati all'admin, caricamento ed eliminazione dal portale (`api/manuali.php`). Otto giochi DOS nella libreria e una locandina per ogni titolo |
+| 0.9.1 | 16/12/2026 | App Android: Trusted Web Activity con Bubblewrap (`android/`), firmata e collegata al dominio con `assetlinks.json`; manifest web e icone, così il sito si installa anche come app. Corretto un errore all'accensione in inglese sugli schermi piccoli |
 | 0.9.0 | 16/12/2026 | Portale in inglese oltre che in italiano: pulsante EN/IT nella barra di stato, scelta iniziale dalla lingua del browser, circa 370 testi tradotti (`app/js/retro/lingua.js`, `lingua-en.js`), schede dei giochi di serie in inglese, errori del file system tradotti. *Tastiera del PC* in CONFIGURA: italiana o americana, di serie come la lingua, applicata a MS-DOS (`KEYB IT`), a Windows 3.11 (`kbdit.dll`) e alla tastiera a schermo. Se 86Box tarda ad avviarsi (scheda in secondo piano, macchina carica) il portale avvisa e aspetta, invece dell'errore dopo 30 secondi introdotto nella 0.8 |
 | 0.8.0 | 16/12/2026 | Esperienza d'uso. Su tablet e telefoni lo schermo fa da trackpad e c'è una tastiera a schermo (Esc, F1-F10, frecce, modificatori; ABC per la tastiera del sistema, tradotta in tasti italiani); pulsanti da 44 px; solo schermo sugli schermi piccoli. Righe e profili da tastiera, focus visibile, dialoghi in italiano con Tab trattenuto, focus restituito e niente doppi clic; barre di avanzamento che bloccano la tastiera. Conferme prima di perdere modifiche, *Carica un'immagine (.img)*, errori in parole con *Riprova*, pannelli lenti che non sovrascrivono quelli nuovi, libreria e supporti anche senza server, profilo con CD proposto ai giochi su CD. Alla macchina: tasti mai bloccati, pad nell'ordine di collegamento, audio che riparte, CRT che regge la perdita del contesto WebGL, uscita sicura |
 | 0.7.2 | 16/12/2026 | Ricompilatore: la cache di traduzione degli indirizzi resta valida quando la CPU passa al ring 3, invece di svuotarsi quasi 2 milioni di volte in 50 secondi. Windows 3.11 esegue circa il 22% di istruzioni in più per secondo reale, mentre la percentuale nella barra di stato scende dall'86% al 77-78% perché la CPU emulata non paga più quelle ricerche (vedi [Fra un blocco e l'altro](#fra-un-blocco-e-laltro-collegamento-dei-blocchi-e-cache-di-traduzione)). Il collegamento diretto fra blocchi è scritto ma spento, perché nel browser non conviene. Oracolo: 0 divergenze; prove d'uso in Windows, FTA2 e Larry 3 |
@@ -881,6 +912,7 @@ app/                   portale (sito statico)
   assets/pixel/        grafica PixelLab + manifest.json
   assets/app/          icone dell'app (192, 512 e "maskable")
   profili/nvr/         CMOS predefinite per scheda madre
+  manuali/             le guide rapide dei giochi, in italiano e in inglese
 api/                   backend PHP
 tools/
   crea-disco.mjs       hard disk C: con MS-DOS 6.22, driver e giochi
@@ -888,7 +920,9 @@ tools/
   prepara-giochi.sh    dagli archivi originali a media/giochi/dos, e il CD di DreamWeb
   crea-iso.py          immagini CD ISO 9660 da una cartella
   copertine.py         le locandine della libreria dalle schermate dei giochi
-  prepara-dati.sh      data/: disco compresso, libreria, supporti
+  prepara-dati.sh      data/: disco compresso, libreria, supporti, manuali
+  manuali.json         il catalogo dei documenti dei giochi
+  prepara-manuali.py   dagli archivi originali a data/manuali (aperti e riservati)
   costruisci.sh        dist/: 86Box + ROM + portale + api
   86box/               build di 86Box: build-wasm32-jit.sh, patch/, jit/ (backend WebAssembly del ricompilatore)
   win311/              installa.mjs (SETUP senza intervento dentro l'emulatore), pacchetto.mjs, AUTO.SHH
@@ -975,7 +1009,7 @@ bash deploy/pubblica.sh
 Poi, a ogni modifica: `bash deploy/pubblica.sh`. La cartella `dati/` sul server non viene mai toccata dalla
 pubblicazione del sito; `pubblica-dati.sh` non sovrascrive l'hard disk del server se non con `--forza`,
 né la copia di fabbrica se non con `--fabbrica` (prima ne lascia una copia `*.prima-di-forza-<data>`),
-aggiunge le etichette dei supporti che sul server mancano senza cancellare le altre e avvisa se
+manda i manuali riservati solo se il server risponde 401 a chi li chiede senza password, aggiunge le etichette dei supporti che sul server mancano senza cancellare le altre e avvisa se
 l'hard disk del server non contiene un gioco della libreria.
 
 `pubblica.sh` si ferma se la cartella di destinazione non è quella di Retro486 (il `--delete` di rsync

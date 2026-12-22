@@ -7,6 +7,7 @@
 //   LIBRERIA    giochi e programmi installati, con avvio diretto
 //   MEDIA       immagini di floppy e CD-ROM
 //   MONITOR     il CRT emulato
+//   MANUALI     guide, manuali e mappe dei giochi (manuali.js)
 //
 // La macchina accesa usa la finestra di Web86Box (menu, barra di stato, supporti)
 // con il monitor CRT sovrapposto.
@@ -27,6 +28,7 @@ import { Rumori } from './rumori.js';
 import { adattaWindows, sceltePerHw } from './windows.js';
 import { creaCrt, PARAMS, PRESETS, loadCrtSettings, saveCrtSettings } from './crt.js';
 import { touchPrincipale, attivaTrackpad, creaTastiera } from './tocco.js';
+import { pannelloManuali, apriManuali, haDocumenti } from './manuali.js';
 import { t, lingua, locale, campo, impostaLingua, tastiera, impostaTastiera } from './lingua.js';
 
 const root = document.getElementById('app');
@@ -151,6 +153,7 @@ async function main() {
 const SCHEDE = [
   ['sistema', t('SISTEMA'), 'F1', 'power'], ['configura', t('CONFIGURA'), 'F2', 'cpu'], ['disco', 'HARD DISK', 'F3', 'hdd'],
   ['libreria', t('LIBRERIA'), 'F4', 'library'], ['media', 'MEDIA', 'F5', 'floppy'], ['monitor', 'MONITOR', 'F6', 'crt'],
+  ['manuali', t('MANUALI'), 'F7', 'manual'],
 ];
 
 let orologioTimer = 0;
@@ -185,7 +188,7 @@ function portale() {
 
   stato.append(
     h('span', null, h('span.k', null, 'F10'), t(' Accendi')),
-    h('span', null, h('span.k', null, 'F1-F6'), t(' Sezioni')),
+    h('span', null, h('span.k', null, 'F1-F7'), t(' Sezioni')),
     h('span.r-grow', null, app.srv.offline ? t('Server non raggiungibile: modalità locale') : `${app.admin ? t('Server Balthasar collegato') : 'Retro486'} · ${app.srv.versione || ''}`),
     app.srv.offline ? null : app.admin
       ? h('button.r-mini', { type: 'button', title: t('Torna ospite in questa pagina. Il browser ricorda la password dell\'admin finché non lo chiudi: su un computer condiviso chiudi il browser.'), onclick: async () => {
@@ -206,8 +209,8 @@ function portale() {
   document.onkeydown = (e) => {
     if (app.window || e.target.closest?.('input,textarea,select,.dialog') || document.querySelector('.modal-backdrop')) return;
     if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return; // Ctrl+F5 resta al browser
-    const i = ['F1', 'F2', 'F3', 'F4', 'F5', 'F6'].indexOf(e.key);
-    if (i >= 0) { e.preventDefault(); mostra(SCHEDE[i][0]); }
+    const voce = SCHEDE.find(([, , f]) => f === e.key);
+    if (voce) { e.preventDefault(); mostra(voce[0]); }
     if (e.key === 'F10') { e.preventDefault(); accendi(); }
   };
   window.onbeforeunload = (e) => { if (app.disco?.modificato && !app.window) { e.preventDefault(); e.returnValue = ''; } };
@@ -784,6 +787,7 @@ async function pannelloLibreria() {
           consigliato && consigliato.id !== app.stato.profilo ? pulsante(t('Avvia con "{0}"', consigliato.nome), () => { app.stato.profilo = consigliato.id; saveStato(); accendi({ voce: x }); }) : null,
           pulsante(t('Apri cartella'), () => { app.stato.cwd = x.cartella.replace(/^C:/i, ''); saveStato(); app.mostra('disco'); }),
         ]),
+          haDocumenti(app, x.id) ? pulsante([pix('manual'), t('Manuali')], () => { app.stato.manuale = x.id; app.mostra('manuali'); }) : null,
           x.utente && app.admin ? pulsante(t('Modifica'), () => schedaGioco(x)) : null,
           x.utente && app.admin ? pulsante(t('Rimuovi'), () => rimuoviGioco(x), '.r-danger') : null)));
   }));
@@ -1157,7 +1161,7 @@ function disegnaProva(c) {
   g.fillStyle = '#55FFFF'; g.fillText('████ ▓▓▓▓ ▒▒▒▒ ░░░░  Retro486', 24, 226);
 }
 
-const PANNELLI = { sistema: pannelloSistema, configura: pannelloConfigura, disco: pannelloDisco, libreria: pannelloLibreria, media: pannelloMedia, monitor: pannelloMonitor };
+const PANNELLI = { sistema: pannelloSistema, configura: pannelloConfigura, disco: pannelloDisco, libreria: pannelloLibreria, media: pannelloMedia, monitor: pannelloMonitor, manuali: () => pannelloManuali(app) };
 
 // ---------------------------------------------------------------- accensione
 
@@ -1296,6 +1300,7 @@ function macchina(p, voce) {
     h('label.r-check.r-solo', { title: t('Nasconde menu e barre di 86Box: resta solo lo schermo') }, h('input', { type: 'checkbox', checked: !!app.stato.soloSchermo, onchange: (e) => { app.stato.soloSchermo = e.target.checked; saveStato(); host.classList.toggle('solo', e.target.checked); } }), t(' Solo schermo')),
     h('label.r-check', null, h('input', { type: 'checkbox', checked: app.crt.enabled !== false, onchange: (e) => { app.crt.enabled = e.target.checked; saveCrtSettings(app.crt); applicaCrt(); } }), ' CRT'),
     touchPrincipale() ? pulsante(t('Tastiera'), () => tastiera?.mostra(!tastiera.visibile)) : null,
+    pulsante(t('Manuali'), async () => { await apriManuali(app, voce?.id); alPc(); }),
     pulsante(t('Schermo intero'), () => { app.window.fullscreen(); alPc(); }),
     pulsante(t('Torna al portale'), async () => {
       if (!(await confirm(t('Spegnere il PC e tornare al portale? Il disco resta come lo ha lasciato MS-DOS: meglio uscire dai programmi prima.'), { title: 'Retro486', yes: t('Spegni'), no: t('Annulla') }))) return;

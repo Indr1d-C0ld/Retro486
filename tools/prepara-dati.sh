@@ -21,6 +21,9 @@ fi
 mkdir -p data/libreria
 for f in media/giochi/*.png; do [[ -f $f ]] && cp -u "$f" data/libreria/; done
 
+# manuali, mappe e soluzioni (dati/manuali; quelli protetti in dati/manuali/riservati)
+python3 tools/prepara-manuali.py || echo "attenzione: qualche documento manca" >&2
+
 # libreria per il portale: senza i percorsi di Melchior
 node -e '
 const l = JSON.parse(require("fs").readFileSync("tools/libreria.json", "utf8"));

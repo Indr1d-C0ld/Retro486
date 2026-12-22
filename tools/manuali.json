@@ -1,0 +1,29 @@
+{
+  "_nota": "Documenti della sezione MANUALI, preparati da tools/prepara-manuali.py. I file non sono nel repository. 'riservato': true = protetto da copyright, lo vede solo l'admin (dati/manuali/riservati, chiuso da Apache). Le guide scritte per Retro486 stanno in app/manuali/<gioco>.<lingua>.md.",
+  "documenti": [
+    { "gioco": "dreamweb", "file": "dreamweb-manuale.md", "titolo": "Manuale", "lingua": "it", "sorgente": "media/giochi/orig/dreamweb/manuale/manuale.txt", "formato": "dreamweb", "en": { "titolo": "Manual" } },
+    { "gioco": "dreamweb", "file": "dreamweb-licenza.txt", "titolo": "Licenza", "lingua": "en", "sorgente": "media/giochi/orig/dreamweb/license.txt", "en": { "titolo": "Licence" } },
+
+    { "gioco": "kots", "file": "kots-manuale.pdf", "titolo": "Manuale", "lingua": "en", "riservato": true, "sorgente": "media/giochi/orig/kots/Knights.of.the.Sky-Manual.pdf", "en": { "titolo": "Manual" } },
+    { "gioco": "kots", "file": "kots-mappa-fiandre.jpg", "titolo": "Mappa del fronte delle Fiandre", "lingua": "en", "riservato": true, "sorgente": "media/giochi/orig/kots/Knights.of.the.Sky-Map-Flanders.Front.jpg", "en": { "titolo": "Map of the Flanders front" } },
+    { "gioco": "kots", "file": "kots-note.txt", "titolo": "Note e aggiunte al manuale", "lingua": "en", "riservato": true, "sorgente": "media/giochi/orig/kots/Knightso/KOTS/READ.ME", "en": { "titolo": "Notes and additions to the manual" } },
+
+    { "gioco": "simlife", "file": "simlife-manuale.pdf", "titolo": "Manuale", "lingua": "en", "riservato": true, "sorgente": "media/giochi/orig/simlife/SimLife_Manual_DOS_EN.pdf", "en": { "titolo": "Manual" } },
+    { "gioco": "simlife", "file": "simlife-note.txt", "titolo": "Note, tasti e domande frequenti", "lingua": "en", "riservato": true, "sorgente": "media/giochi/orig/simlife/Sim Life/readme.txt", "en": { "titolo": "Notes, keys and FAQ" } },
+    { "gioco": "simlife", "file": "simlife-mondi.txt", "titolo": "I mondi salvati inclusi", "lingua": "en", "riservato": true, "sorgente": "media/giochi/orig/simlife/Sim Life/games.txt", "en": { "titolo": "The included saved worlds" } },
+
+    { "gioco": "desert", "file": "desert-note.txt", "titolo": "Note della versione PC", "lingua": "en", "riservato": true, "sorgente": "media/giochi/dos/DESERT/README", "formato": "desert", "en": { "titolo": "Notes on the PC version" } },
+
+    { "gioco": "fta2", "file": "fta2-manuale.txt", "titolo": "Manuale", "lingua": "en", "riservato": true, "sorgente": "~/Claude/melchior-fta2/docs/Manuals/Manual.doc", "formato": "doc", "en": { "titolo": "Manual" } },
+    { "gioco": "fta2", "file": "fta2-magie-mostri.pdf", "titolo": "Magie e mostri", "lingua": "en", "riservato": true, "sorgente": "~/Claude/melchior-fta2/docs/Manuals/FTA2 Spells and Monsters.pdf", "en": { "titolo": "Spells and monsters" } },
+    { "gioco": "fta2", "file": "fta2-oggetti.txt", "titolo": "Oggetti magici", "lingua": "en", "riservato": true, "sorgente": "~/Claude/melchior-fta2/docs/Manuals/Magic items.txt", "en": { "titolo": "Magic items" } },
+    { "gioco": "fta2", "file": "fta2-mappa-farr.jpg", "titolo": "Mappa di Farr", "lingua": "en", "riservato": true, "sorgente": "~/Claude/melchior-fta2/docs/Maps/Numbered World Map/Farr.jpg", "en": { "titolo": "Map of Farr" } },
+    { "gioco": "fta2", "file": "fta2-mappa-farr.txt", "titolo": "Mappa di Farr: i luoghi numerati", "lingua": "en", "riservato": true, "sorgente": "~/Claude/melchior-fta2/docs/Maps/Numbered World Map/Farr.txt", "en": { "titolo": "Map of Farr: the numbered places" } },
+    { "gioco": "fta2", "file": "fta2-mappa-padavis.jpg", "titolo": "Mappa di Padavis", "lingua": "en", "riservato": true, "sorgente": "~/Claude/melchior-fta2/docs/Maps/Padavis Map/Padavis.jpg", "en": { "titolo": "Map of Padavis" } },
+    { "gioco": "fta2", "file": "fta2-mappa-padavis.txt", "titolo": "Mappa di Padavis: i luoghi numerati", "lingua": "en", "riservato": true, "sorgente": "~/Claude/melchior-fta2/docs/Maps/Padavis Map/Padavis.txt", "en": { "titolo": "Map of Padavis: the numbered places" } },
+    { "gioco": "fta2", "file": "fta2-soluzione-1.txt", "titolo": "Soluzione, parte 1", "lingua": "en", "riservato": true, "sorgente": "~/Claude/melchior-fta2/docs/Walkthroughs/Complete Solve/HOD1WALK.TXT", "en": { "titolo": "Walkthrough, part 1" } },
+    { "gioco": "fta2", "file": "fta2-soluzione-2.txt", "titolo": "Soluzione, parte 2", "lingua": "en", "riservato": true, "sorgente": "~/Claude/melchior-fta2/docs/Walkthroughs/Complete Solve/HOD2WALK.TXT", "en": { "titolo": "Walkthrough, part 2" } },
+    { "gioco": "fta2", "file": "fta2-soluzione-3.txt", "titolo": "Soluzione, parte 3", "lingua": "en", "riservato": true, "sorgente": "~/Claude/melchior-fta2/docs/Walkthroughs/Complete Solve/HOD3WALK.TXT", "en": { "titolo": "Walkthrough, part 3" } },
+    { "gioco": "fta2", "file": "fta2-soluzione-4.txt", "titolo": "Soluzione, parte 4", "lingua": "en", "riservato": true, "sorgente": "~/Claude/melchior-fta2/docs/Walkthroughs/Complete Solve/HOD4WALK.TXT", "en": { "titolo": "Walkthrough, part 4" } }
+  ]
+}

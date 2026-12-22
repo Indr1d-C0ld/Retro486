@@ -45,6 +45,10 @@ try {
   t = await scheda('libreria'); await foto('ospite-libreria');
   verifica('ospite: niente "Aggiungi un gioco"', !t.includes('Aggiungi un gioco'));
   verifica('ospite: "Installa su C:" di Windows c\'è', t.includes('Installa su C:'));
+  verifica('ospite: "Manuali" sulle schede dei giochi', (await js(`[...document.querySelectorAll('button')].filter((b) => b.textContent.trim() === 'Manuali').length`)) >= 10);
+  t = await scheda('manuali');
+  verifica('ospite: le guide rapide ci sono', (await js(`document.querySelectorAll('.r-indice .r-item').length`)) >= 12 && (await js(`!!document.querySelector('.r-md h2')`)));
+  verifica('ospite: nessun documento riservato, niente "+ Aggiungi"', !/riservato|\+ Aggiungi/i.test(t));
   t = await scheda('configura');
   verifica('ospite: profili personali nel browser', t.includes('restano in questo browser'));
   await js(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Salva come profilo personale')?.click()`); await sleep(800);
@@ -58,6 +62,8 @@ try {
   // ---- admin
   await portale('admin');
   verifica('admin: ruolo', (await js('retro486.admin')) === true);
+  t = await scheda('manuali'); await foto('admin-manuali');
+  verifica('admin: "+ Aggiungi" nei manuali', t.includes('+ Aggiungi'));
   verifica('admin: "ADMIN · Esci" nella barra di stato', (await testo()).includes('ADMIN · Esci'));
   t = await scheda('disco', 6000); await foto('admin-disco');
   verifica('admin: "Pubblica l\'hard disk sul server" c\'è', t.includes('Pubblica l\'hard disk sul server'));

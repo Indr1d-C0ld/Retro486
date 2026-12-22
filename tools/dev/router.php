@@ -32,12 +32,15 @@ if (str_ends_with($uri, '.php')) {
 }
 if (str_starts_with($uri, '/dati/') && preg_match('#/(\.[^/]*|[^/]*\.(tmp|php|phtml|phar))$#', $uri)) return $nega(403);
 
+// documenti riservati: come Apache, solo all'admin
+if (str_starts_with($uri, '/dati/manuali/riservati') && getenv('R486_OSPITE') === '1') return $nega(401);
+
 if ($file && is_dir($file)) $file = realpath($file . '/index.html');
 if (!$file || !is_file($file)) return $nega(404);
 
 $tipi = ['html' => 'text/html; charset=utf-8', 'js' => 'text/javascript', 'mjs' => 'text/javascript', 'css' => 'text/css',
   'wasm' => 'application/wasm', 'json' => 'application/json', 'svg' => 'image/svg+xml', 'png' => 'image/png', 'jpg' => 'image/jpeg', 'webp' => 'image/webp', 'gif' => 'image/gif', 'ico' => 'image/x-icon',
-  'woff' => 'font/woff', 'webmanifest' => 'application/manifest+json', 'gz' => 'application/octet-stream', 'txt' => 'text/plain; charset=utf-8'];
+  'woff' => 'font/woff', 'webmanifest' => 'application/manifest+json', 'gz' => 'application/octet-stream', 'txt' => 'text/plain; charset=utf-8', 'md' => 'text/plain; charset=utf-8', 'pdf' => 'application/pdf'];
 $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
 header('Content-Type: ' . ($tipi[$ext] ?? 'application/octet-stream'));
 header('Content-Length: ' . filesize($file));

@@ -166,5 +166,11 @@
     "width": 192,
     "height": 96,
     "descrizione": "beige 1987 synthesizer sound module, wide front view, green LCD display, row of grey buttons, volume knob, no text, no logo"
+  },
+  "manual": {
+    "file": "manual.png",
+    "width": 48,
+    "height": 48,
+    "descrizione": "open book with red cover, text lines, a small picture and a bookmark (drawn by hand, not PixelLab)"
   }
 }

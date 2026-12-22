@@ -71,6 +71,9 @@ try {
   await scheda('libreria', 2500); await foto('04-libreria');
   await scheda('media'); await foto('05-media');
   await scheda('monitor', 2500); await foto('06-monitor-crt');
+  // i manuali si fotografano da ospite: i titoli dei documenti riservati non vanno nel README
+  await js(`localStorage.setItem('retro486.ruolo', '"ospite"')`); await vai(URL0); await pronto();
+  await js(`retro486.stato.manuale = 'kots'`); await scheda('manuali', 2500); await foto('19-manuali');
 
   // accensione: BIOS, menu di MS-DOS
   await scheda('sistema'); await clic('ACCENDI');
@@ -84,7 +87,8 @@ try {
   await scheda('libreria', 2500); await clic('Avvia');
   await sleep(4000); await pronto().catch(() => {});
   await sleep(45000); await foto('09-larry3');
+  await clic('Manuali'); await sleep(2500); await foto('20-manuali-in-gioco');
 } finally {
   ws?.close(); chrome.kill('SIGKILL');
-  fs.rmSync(profilo, { recursive: true, force: true });
+  fs.rmSync(profilo, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }

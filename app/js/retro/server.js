@@ -40,13 +40,13 @@ export async function stato() {
   try {
     const r = await json(`${API}stato.php`);
     Object.assign(versioni, r.versioni || {});
-    try { localStorage.setItem(CACHE_STATO, JSON.stringify({ libreria: r.libreria, media: r.media, profili: r.profili, versione: r.versione })); } catch (e) { /* pieno o privato */ }
+    try { localStorage.setItem(CACHE_STATO, JSON.stringify({ libreria: r.libreria, media: r.media, manuali: r.manuali, profili: r.profili, versione: r.versione })); } catch (e) { /* pieno o privato */ }
     return r;
   } catch (e) {
     console.warn('[Retro486] backend non raggiungibile:', e.message);
     let c = {};
     try { c = JSON.parse(localStorage.getItem(CACHE_STATO) || '{}') || {}; } catch (e2) { /* rovinato */ }
-    return { offline: true, dischi: [], libreria: c.libreria || [], profili: c.profili || [], media: c.media || [], nvr: [], versione: c.versione || '' };
+    return { offline: true, dischi: [], libreria: c.libreria || [], profili: c.profili || [], media: c.media || [], manuali: c.manuali || [], nvr: [], versione: c.versione || '' };
   }
 }
 
@@ -62,6 +62,15 @@ export const salvaProfili = (profili) => putJson('profili', `${API}profili.php`,
 export const salvaLibreriaUtente = (voci) => putJson('libreria', `${API}libreria.php`, voci);
 export async function caricaCopertina(id, file) {
   return json(`${API}libreria.php?copertina=${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'X-Retro486': '1' }, body: file });
+}
+
+// Documenti della sezione MANUALI aggiunti dal portale (gli altri li pubblica deploy/pubblica-dati.sh).
+export async function caricaManuale({ gioco, titolo, riservato, file }) {
+  const q = new URLSearchParams({ gioco, titolo, nome: file.name, riservato: riservato ? '1' : '0' });
+  return json(`${API}manuali.php?${q}`, { method: 'PUT', headers: { 'X-Retro486': '1' }, body: file });
+}
+export async function eliminaManuale({ file, riservato }) {
+  return json(`${API}manuali.php?${new URLSearchParams({ file, riservato: riservato ? '1' : '0' })}`, { method: 'DELETE', headers: { 'X-Retro486': '1' } });
 }
 
 // ---- hard disk ----------------------------------------------------------------

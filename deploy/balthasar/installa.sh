@@ -13,7 +13,7 @@ PROPRIETARIO=${SUDO_USER:-randolph}
 # il codice del sito lo scrive solo il proprietario; il gruppo www-data scrive solo in dati/
 install -d -o "$PROPRIETARIO" -g www-data -m 2755 "$SITO"
 install -d -o "$PROPRIETARIO" -g www-data -m 2775 "$SITO/dati" "$SITO/dati/dischi" "$SITO/dati/dischi/fabbrica" \
-  "$SITO/dati/media" "$SITO/dati/nvr" "$SITO/dati/libreria" "$SITO/dati/pacchetti"
+  "$SITO/dati/media" "$SITO/dati/nvr" "$SITO/dati/libreria" "$SITO/dati/pacchetti" "$SITO/dati/manuali" "$SITO/dati/manuali/riservati"
 
 CONF=/etc/apache2/conf-available/retro486.conf
 COPIA=""

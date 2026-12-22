@@ -36,12 +36,16 @@ $versione = leggi_json(__DIR__ . '/../version.json', []);
 $utente = leggi_json(DATI . '/libreria-utente.json', []);
 $serie = leggi_json(DATI . '/libreria.json', ['voci' => []])['voci'] ?? [];
 
+// documenti aperti a tutti; l'elenco di quelli riservati sta accanto ai file, dove Apache chiede la password
+$manuali = array_merge(leggi_json(DATI . '/manuali/indice.json', []), leggi_json(DATI . '/manuali/indice-utente.json', []));
+
 rispondi([
     'versione' => isset($versione['version']) ? "v{$versione['version']} ({$versione['commit']})" : '',
     'dischi' => $dischi,
     'libreria' => array_merge(is_array($serie) ? array_values($serie) : [], array_values($utente)),
     'profili' => leggi_json(DATI . '/profili.json', []),
     'media' => $media,
+    'manuali' => array_values($manuali),
     'nvr' => $nvr,
     'sviluppo' => PHP_SAPI === 'cli-server',
     'pacchetti' => (object) $pacchetti,

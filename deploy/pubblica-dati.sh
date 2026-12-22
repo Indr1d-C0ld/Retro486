@@ -36,6 +36,19 @@ rsync "${OPZ[@]}" data/libreria.json "$HOST:$DEST/"
 [[ -d data/libreria ]] && rsync "${OPZ[@]}" --exclude 'u*' data/libreria/ "$HOST:$DEST/libreria/"
 rsync "${OPZ[@]}" --ignore-existing --exclude etichette.json data/media/ "$HOST:$DEST/media/"
 
+# Manuali: quelli caricati dal portale (u*, indice-utente.json) restano come sono. I riservati partono
+# solo se il server chiede davvero la password per quella cartella: altrimenti sarebbero pubblici.
+if [[ -d data/manuali ]]; then
+  rsync "${OPZ[@]}" --exclude /riservati --exclude 'u*' --exclude indice-utente.json data/manuali/ "$HOST:$DEST/manuali/"
+  chiuso=$([[ -n ${R486_URL:-} ]] && curl -s -o /dev/null -w '%{http_code}' "${R486_URL%/}/dati/manuali/riservati/prova" || echo 000)
+  if [[ $chiuso == 401 ]]; then
+    rsync "${OPZ[@]}" --exclude 'u*' --exclude indice-utente.json data/manuali/riservati/ "$HOST:$DEST/manuali/riservati/"
+  else
+    echo "attenzione: dati/manuali/riservati/ non chiede la password (HTTP $chiuso): i documenti riservati NON sono stati inviati." >&2
+    echo "            Installa la configurazione di Apache (bash deploy/pubblica.sh --installatore) e rilancia." >&2
+  fi
+fi
+
 # Etichette dei supporti: si aggiungono quelle che sul server mancano. Quelle date dal portale, o
 # di supporti che su questo computer non ci sono, restano.
 if [[ -f data/media/etichette.json ]]; then
