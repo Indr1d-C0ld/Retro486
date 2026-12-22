@@ -120,15 +120,17 @@ aggiorna con il sito, senza ripubblicarla. Servono la connessione e Chrome.
   preso da `deploy/locale.env` e con la versione di `package.json` (0.9.1 diventa il codice 901). Poi
   genera il progetto Gradle in `android/progetto/`, fuori da git, come l'indirizzo. Con `--debug`
   costruisce anche un APK di prova.
-- **La firma.** La build di rilascio si fa con `cd android/progetto && bubblewrap build`. Chiede le password
-  della chiave `~/.android/retro486-firma.keystore` (alias `retro486`), che non è nel repository: senza di
-  lei l'app non si può più aggiornare. Escono `app-release-signed.apk` e il pacchetto per il Play Store
-  `app-release-bundle.aab`.
+- **La firma.** La build di rilascio si fa con `bash android/rilascia.sh`: rigenera il progetto, compila,
+  chiede la password della chiave `~/.android/retro486-firma.keystore` (alias `retro486`) e firma. La chiave
+  non è nel repository: senza di lei l'app non si può più aggiornare. Esce
+  `android/progetto/Retro486-Android-<versione>.apk`. Se il numero dentro l'APK non è quello di
+  `package.json` lo script non firma: la 0.9.1 era uscita dichiarando «0.9.0», perché il progetto non era
+  stato rigenerato. Con `--firma` salta la compilazione.
 - **Il collegamento con il dominio.** Android apre l'app senza barra solo se il dominio la riconosce in
   `https://<dominio>/.well-known/assetlinks.json`, con l'impronta SHA-256 della chiave. Il file è uno per
   tutto il dominio, con una voce per ogni app (AETHER e Retro486), e lo installa la landing di Balthasar
   dal suo repository. L'impronta si legge senza password:
-  `apksigner verify --print-certs android/progetto/app-release-signed.apk`.
+  `apksigner verify --print-certs android/progetto/Retro486-Android-<versione>.apk`.
 - **Prova.** Nell'emulatore Android 16 la verifica del collegamento risponde `true`, e l'app si apre a
   schermo intero e accende il PC.
 

@@ -6,8 +6,8 @@
 #
 # L'indirizzo del sito viene da deploy/locale.env (R486_URL), come per la pubblicazione: nel repository
 # c'è solo il modello android/twa-manifest.modello.json. La versione è quella di package.json, il codice
-# di versione cresce con lei (0.9.0 -> 900). La build firmata per il rilascio la lancia chi ha la
-# chiave: cd android/progetto && bubblewrap build (chiede le password della chiave).
+# di versione cresce con lei (0.9.0 -> 900). La build firmata per il rilascio la fa
+# android/rilascia.sh, che parte da qui e chiede la password della chiave.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 source deploy/locale.env
